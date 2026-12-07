@@ -1,0 +1,44 @@
+// Estados y textos del panel (se usa en cliente y servidor).
+
+export type Estado =
+  | "pendiente_de_aprobacion"
+  | "aprobado_pago_anticipado"
+  | "entrega_confirmada"
+  | "entregado"
+  | "rechazado";
+
+export const ESTADOS: { id: Estado; titulo: string; corto: string; color: string }[] = [
+  { id: "pendiente_de_aprobacion", titulo: "Pendiente de aprobación", corto: "Pendientes", color: "bg-amber-100 text-amber-900" },
+  { id: "aprobado_pago_anticipado", titulo: "Aprobado · espera pago", corto: "Esperan pago", color: "bg-sky-100 text-sky-900" },
+  { id: "entrega_confirmada", titulo: "Entrega confirmada", corto: "A entregar", color: "bg-emerald-100 text-emerald-900" },
+  { id: "entregado", titulo: "Entregado", corto: "Entregados", color: "bg-zinc-200 text-zinc-800" },
+  { id: "rechazado", titulo: "Rechazado", corto: "Rechazados", color: "bg-red-100 text-red-900" },
+];
+
+export const estadoInfo = (e: string) => ESTADOS.find((x) => x.id === e) ?? ESTADOS[0];
+export const esEstado = (e: string | undefined): e is Estado => !!e && ESTADOS.some((x) => x.id === e);
+
+export const NOMBRE_ITEM: Record<string, string> = {
+  volquete: "Volquete",
+  obrador: "Obrador",
+  tierra_negra: "Tierra negra",
+  tierra_colorada: "Tierra colorada",
+  tierra_mezcla: "Tierra mezcla",
+  bano: "Baño químico",
+};
+
+export const NOMBRE_PAGO: Record<string, string> = {
+  efectivo: "Efectivo",
+  transferencia: "Transferencia",
+  cuenta_corriente: "Cuenta corriente",
+};
+
+export const NOMBRE_HORARIO: Record<string, string> = { todo: "Todo el día", manana: "Mañana", tarde: "Tarde" };
+
+export const pesos = (n: number | null | undefined) =>
+  n == null ? "—" : new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 }).format(n);
+
+export const fechaCorta = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+};

@@ -1,0 +1,114 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { supabaseAdmin } from "@/lib/supabaseServer";
+import { exigirSesion } from "@/lib/sesion";
+import { ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { salir } from "./actions";
+
+export default function PanelPage({ searchParams }: PageProps<"/panel">) {
+  return (
+    <Suspense fallback={<p className="text-suave">Cargando pedidos…</p>}>
+      <ListaPedidos searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+type Fila = {
+  id: string;
+  codigo_publico: string;
+  estado: string;
+  tipo_cliente: string;
+  razon_social: string | null;
+  nombre_recibe: string;
+  localidad: string | null;
+  fecha_solicitada: string;
+  total_estimado: number | null;
+  creado_en: string;
+  pedido_items: { servicio: string; cantidad: number }[];
+};
+
+async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel">["searchParams"] }) {
+  await exigirSesion();
+  const sp = await searchParams;
+  const filtro = typeof sp.estado === "string" && esEstado(sp.estado) ? sp.estado : "pendiente_de_aprobacion";
+
+  const db = supabaseAdmin();
+  const [{ data, error }, conteos] = await Promise.all([
+    db
+      .from("pedidos")
+      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, pedido_items(servicio, cantidad)")
+      .eq("estado", filtro)
+      .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : "creado_en", { ascending: filtro === "entrega_confirmada" })
+      .limit(200),
+    Promise.all(
+      ESTADOS.map(async (e) => {
+        const { count } = await db.from("pedidos").select("id", { count: "exact", head: true }).eq("estado", e.id);
+        return [e.id, count ?? 0] as const;
+      }),
+    ),
+  ]);
+  const cuenta = Object.fromEntries(conteos);
+  const pedidos = (data ?? []) as Fila[];
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="font-display text-2xl font-extrabold uppercase">Pedidos</h1>
+        <form action={salir}>
+          <button className="text-sm font-semibold text-suave hover:text-texto">Salir</button>
+        </form>
+      </div>
+
+      <nav aria-label="Filtrar por estado" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-2">
+        {ESTADOS.map((e) => {
+          const activo = e.id === filtro;
+          return (
+            <Link
+              key={e.id}
+              href={`/panel?estado=${e.id}`}
+              aria-current={activo ? "page" : undefined}
+              className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+                activo ? "border-verde bg-verde text-white" : "border-borde bg-white hover:border-verde/50"
+              }`}
+            >
+              {e.corto} <span className={activo ? "text-white/80" : "text-suave"}>{cuenta[e.id]}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      {error && <p role="alert" className="mt-6 text-error">No se pudieron cargar los pedidos.</p>}
+
+      {!error && pedidos.length === 0 && (
+        <p className="mt-10 rounded-2xl border border-dashed border-borde bg-white p-8 text-center text-suave">
+          No hay pedidos en «{estadoInfo(filtro).titulo}».
+        </p>
+      )}
+
+      <ul className="mt-4 space-y-3">
+        {pedidos.map((p) => (
+          <li key={p.id}>
+            <Link
+              href={`/panel/${p.id}`}
+              className="block rounded-2xl border border-borde bg-white p-4 transition hover:border-verde/60 hover:shadow-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
+                <span className="text-sm text-suave">Entrega {fechaCorta(p.fecha_solicitada)}</span>
+              </div>
+              <p className="mt-1 font-semibold">
+                {p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
+                <span>
+                  {p.tipo_cliente === "industrial" ? `🏭 ${p.razon_social}` : p.nombre_recibe} · {p.localidad ?? "San Francisco"}
+                </span>
+                <span className="font-semibold text-texto">{pesos(p.total_estimado)}</span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

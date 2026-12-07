@@ -1,0 +1,145 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { supabaseAdmin } from "@/lib/supabaseServer";
+import { exigirSesion } from "@/lib/sesion";
+import { estadoInfo, fechaCorta, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
+
+export default function PedidoPage({ params }: PageProps<"/panel/[id]">) {
+  return (
+    <Suspense fallback={<p className="text-suave">Cargando pedido…</p>}>
+      <DetallePedido params={params} />
+    </Suspense>
+  );
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["params"] }) {
+  await exigirSesion();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+
+  const db = supabaseAdmin();
+  const { data: p } = await db
+    .from("pedidos")
+    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en)")
+    .eq("id", id)
+    .single();
+  if (!p) notFound();
+
+  // ¿La empresa está registrada? (para tarifas propias y cuenta corriente)
+  const { data: empresa } = p.cuit
+    ? await db.from("empresas").select("id, razon_social, cuenta_corriente_habilitada").eq("cuit", p.cuit.trim()).maybeSingle()
+    : { data: null };
+
+  // Precio sugerido desde la tabla de tarifas (primero la de la empresa, si tiene).
+  const hoy = new Date().toISOString().slice(0, 10);
+  const { data: tarifas } = await db
+    .from("tarifas")
+    .select("item, precio_unitario, empresa_id, vigente_desde, vigente_hasta")
+    .eq("tipo_cliente", p.tipo_cliente)
+    .lte("vigente_desde", hoy)
+    .or(`vigente_hasta.is.null,vigente_hasta.gte.${hoy}`);
+  const sugerido = (item: string) => {
+    const delItem = (tarifas ?? []).filter((t) => t.item === item);
+    const propia = empresa ? delItem.find((t) => t.empresa_id === empresa.id) : undefined;
+    return Number((propia ?? delItem.find((t) => t.empresa_id === null))?.precio_unitario ?? NaN) || null;
+  };
+
+  const items: ItemPanel[] = (p.pedido_items as ItemPanel[])
+    .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
+    .map((i) => ({ ...i, sugerido: sugerido(i.servicio) }));
+
+  const historial = [...(p.cambios_estado_pedido as { estado_anterior: string | null; estado_nuevo: string; motivo: string | null; creado_en: string }[])]
+    .sort((a, b) => b.creado_en.localeCompare(a.creado_en));
+
+  const info = estadoInfo(p.estado);
+  const fila = "flex justify-between gap-4 py-2";
+
+  return (
+    <>
+      <Link href={`/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-black tracking-wide">{p.codigo_publico}</h1>
+        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${info.color}`}>{info.titulo}</span>
+      </div>
+      <p className="mt-1 text-sm text-suave">
+        Recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
+      </p>
+
+      <div className="mt-6 grid gap-6 md:grid-cols-[1fr_380px]">
+        <div className="space-y-6">
+          <section className="rounded-r-xl border-l-4 border-verde bg-white p-4">
+            <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Cliente</h2>
+            {p.tipo_cliente === "industrial" ? (
+              <>
+                <p className="mt-1 text-lg font-bold">{p.razon_social}</p>
+                <p className="text-suave">CUIT {p.cuit?.trim()}</p>
+                <p className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold ${empresa ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+                  {empresa
+                    ? `Empresa registrada${empresa.cuenta_corriente_habilitada ? " · cuenta corriente habilitada" : " · sin cuenta corriente"}`
+                    : "Empresa no registrada en el sistema"}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-lg font-bold">Particular</p>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-borde bg-white p-4">
+            <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega</h2>
+            <dl className="mt-1 divide-y divide-borde text-[0.95rem]">
+              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</dd></div>
+              <div className={fila}><dt className="text-suave">Dirección</dt><dd className="text-right">{p.direccion}, {p.localidad ?? "San Francisco"}{!p.es_en_san_francisco && <span className="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">fuera de SF</span>}</dd></div>
+              {p.indicaciones && <div className={fila}><dt className="text-suave">Indicaciones</dt><dd className="text-right">{p.indicaciones}</dd></div>}
+              <div className={fila}><dt className="text-suave">Recibe</dt><dd className="text-right">{p.nombre_recibe}</dd></div>
+              <div className={fila}><dt className="text-suave">WhatsApp</dt><dd className="text-right">{p.whatsapp}</dd></div>
+              <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
+            </dl>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.direccion}, ${p.localidad ?? "San Francisco"}, Córdoba`)}`}
+              target="_blank" rel="noreferrer"
+              className="mt-2 inline-block text-sm font-semibold text-verde"
+            >
+              Ver en el mapa →
+            </a>
+          </section>
+
+          {historial.length > 0 && (
+            <section className="rounded-xl border border-borde bg-white p-4">
+              <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Historial</h2>
+              <ol className="mt-2 space-y-2 text-sm">
+                {historial.map((h, i) => (
+                  <li key={i}>
+                    <span className="text-suave">{new Date(h.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short", timeStyle: "short" })}</span>{" "}
+                    → <strong>{estadoInfo(h.estado_nuevo).titulo}</strong>
+                    {h.motivo && <span className="text-suave"> — {h.motivo}</span>}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
+
+        <AccionesPedido
+          pedido={{
+            id: p.id,
+            codigo: p.codigo_publico,
+            estado: p.estado,
+            nombre: p.nombre_recibe,
+            whatsapp: p.whatsapp,
+            formaPago: p.forma_pago,
+            fecha: p.fecha_solicitada,
+            total: p.total_estimado == null ? null : Number(p.total_estimado),
+            aConfirmar: p.tiene_a_confirmar,
+            ccHabilitada: !!empresa?.cuenta_corriente_habilitada,
+          }}
+          items={items}
+        />
+      </div>
+    </>
+  );
+}
