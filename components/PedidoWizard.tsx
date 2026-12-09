@@ -1,0 +1,631 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { crearPedido } from "@/app/actions";
+import Logo from "@/components/Logo";
+import { enlaceWhatsapp } from "@/lib/empresa";
+import { IconoAtras, IconoTelefono, IconoWhatsapp } from "@/components/Iconos";
+import {
+  type Pedido,
+  pedidoVacio,
+  SERVICIOS,
+  CARGAS,
+  TIERRAS,
+  HORARIOS,
+  PAGOS,
+  type Servicio,
+  necesitaDetalle,
+  validarPaso,
+  nombreServicios,
+  nombreHorario,
+  nombrePago,
+  lineasPedido,
+} from "@/lib/pedido";
+
+type Props = { tel: string; wapp: string; pie?: React.ReactNode };
+type PasoId = "servicio" | "detalle" | "direccion" | "fecha" | "pago" | "resumen";
+
+/** Fecha de hoy en Argentina, formato yyyy-mm-dd. */
+const hoyAR = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+
+const fechaLarga = (iso: string) => {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
+};
+
+export default function PedidoWizard({ tel, wapp, pie }: Props) {
+  const [p, setP] = useState<Pedido>(pedidoVacio);
+  const [paso, setPaso] = useState<PasoId>("servicio");
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string } | null>(null);
+  const [enviando, startTransition] = useTransition();
+  const tituloRef = useRef<HTMLHeadingElement>(null);
+
+  const pasos = useMemo<PasoId[]>(
+    () =>
+      // Sin nada elegido todavía, mostramos 6 pasos (el caso más común).
+      p.servicios.length === 0 || necesitaDetalle(p.servicios)
+        ? ["servicio", "detalle", "direccion", "fecha", "pago", "resumen"]
+        : ["servicio", "direccion", "fecha", "pago", "resumen"],
+    [p.servicios],
+  );
+  const idx = pasos.indexOf(paso);
+
+  // Al cambiar de paso, subir al inicio y mover el foco al título (accesibilidad).
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    tituloRef.current?.focus({ preventScroll: true });
+  }, [paso]);
+
+  const set = <K extends keyof Pedido>(k: K, v: Pedido[K]) => {
+    setP((prev) => ({ ...prev, [k]: v }));
+    setErrores((prev) => {
+      if (!prev[k as string]) return prev;
+      const n = { ...prev };
+      delete n[k as string];
+      return n;
+    });
+  };
+
+  // Navegación entre pasos sincronizada con el historial del navegador,
+  // así el botón/gesto "atrás" del celular vuelve al paso anterior.
+  const irA = (destino: PasoId) => {
+    setErrores({});
+    setEnvio(null);
+    setPaso(destino);
+    window.history.pushState({ ekonoPaso: destino }, "");
+  };
+
+  useEffect(() => {
+    const alVolver = (e: PopStateEvent) => {
+      const destino = (e.state?.ekonoPaso as PasoId | undefined) ?? "servicio";
+      setErrores({});
+      setEnvio((prev) => (prev?.ok ? prev : null));
+      setPaso(destino);
+    };
+    window.addEventListener("popstate", alVolver);
+    return () => window.removeEventListener("popstate", alVolver);
+  }, []);
+
+  const continuar = () => {
+    const e = validarPaso(paso, p, hoyAR());
+    setErrores(e);
+    if (Object.keys(e).length) return;
+    if (paso === "resumen") {
+      startTransition(async () => {
+        const r = await crearPedido(p);
+        setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
+      });
+      return;
+    }
+    irA(pasos[idx + 1]);
+  };
+
+  const volver = () => {
+    if (idx <= 0) return;
+    // Si venimos de un paso anterior del historial, usamos "atrás" real; si no, saltamos directo.
+    if (window.history.state?.ekonoPaso) window.history.back();
+    else irA(pasos[idx - 1]);
+  };
+
+  const alternar = (s: Servicio) => {
+    setP((prev) => ({
+      ...prev,
+      servicios: prev.servicios.includes(s) ? prev.servicios.filter((x) => x !== s) : [...prev.servicios, s],
+    }));
+    setErrores((prev) => (prev.servicio ? {} : prev));
+  };
+  const tiene = (s: Servicio) => p.servicios.includes(s);
+
+  const telHref = tel ? `tel:${tel}` : "";
+  const wappHref = enlaceWhatsapp(wapp, "Hola EKONO, quiero hacer un pedido.");
+
+  if (envio?.ok) {
+    return (
+      <Marco telHref={telHref} wappHref={wappHref} progreso={pasos.length} total={pasos.length} pie={pie}>
+        <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-sel text-3xl text-verde" aria-hidden>
+            ✓
+          </div>
+          <h1 ref={tituloRef} tabIndex={-1} className="font-display text-2xl font-black uppercase tracking-tight outline-none">
+            ¡Recibimos tu pedido!
+          </h1>
+          <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
+            Código: <strong className="tracking-wider">{envio.codigo}</strong>
+          </p>
+          <p className="mt-4 text-suave">
+            Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio, y te
+            escribe por WhatsApp al {p.whatsapp}.
+          </p>
+          <a
+            href={enlaceWhatsapp(
+              wapp,
+              `Hola EKONO, acabo de hacer el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${fechaLarga(p.fecha)}).`,
+            )}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-8 w-full rounded-xl bg-verde py-4 font-display font-extrabold uppercase tracking-wide text-white"
+          >
+            Avisar a EKONO por WhatsApp
+          </a>
+          <button
+            type="button"
+            onClick={() => {
+              setP(pedidoVacio);
+              setEnvio(null);
+              setPaso("servicio");
+              window.history.replaceState(null, "");
+            }}
+            className="mt-3 w-full rounded-xl border border-borde bg-white py-4 font-semibold"
+          >
+            Hacer otro pedido
+          </button>
+        </div>
+      </Marco>
+    );
+  }
+
+  return (
+    <Marco telHref={telHref} wappHref={wappHref} progreso={idx + 1} total={pasos.length} pie={pie} onAtras={idx > 0 ? volver : undefined} onIrPaso={(i) => i < idx && irA(pasos[i])}>
+      <p className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">
+        Paso {idx + 1} de {pasos.length}
+      </p>
+
+      {paso === "servicio" && (
+        <Seccion titulo="¿Qué necesitás?" sub="Podés elegir más de uno y los pedís juntos, con una sola entrega." tituloRef={tituloRef}>
+          <Multiple
+            nombre="Servicios"
+            elegidos={p.servicios}
+            opciones={SERVICIOS}
+            onAlternar={alternar}
+            error={errores.servicio}
+          />
+        </Seccion>
+      )}
+
+      {paso === "detalle" && (
+        <Seccion
+          titulo={p.servicios.filter((x) => x !== "obrador").length > 1 ? "Contanos un poco más" : tiene("volquete") ? "¿Qué vas a cargar?" : tiene("tierra") ? "¿Qué tierra necesitás?" : "¿Cuántos baños necesitás?"}
+          sub="Completá el detalle de lo que elegiste. EKONO te confirma plazo y condiciones."
+          tituloRef={tituloRef}
+        >
+          {tiene("volquete") && (
+            <Bloque titulo="Volquete" mostrar={p.servicios.length > 1}>
+              <h2 className={p.servicios.length > 1 ? "font-semibold" : "sr-only"}>¿Qué vas a cargar?</h2>
+              <Opciones nombre="Qué vas a cargar" valor={p.carga} opciones={CARGAS} onChange={(v) => set("carga", v)} error={errores.carga} />
+              <Aviso>Los volquetes de EKONO tienen un único tamaño.</Aviso>
+            </Bloque>
+          )}
+          {tiene("bano") && (
+            <Bloque titulo="Baño químico" mostrar={p.servicios.length > 1}>
+              <Opciones
+                nombre="Uso del baño"
+                valor={p.esEvento ? "evento" : "obra"}
+                opciones={[
+                  { id: "obra", titulo: "Para obra" },
+                  { id: "evento", titulo: "Para evento" },
+                ]}
+                onChange={(v) => set("esEvento", v === "evento")}
+              />
+              <Cantidad etiqueta="Cantidad de baños" valor={p.banosCantidad} onChange={(n) => set("banosCantidad", n)} error={errores.banosCantidad} />
+            </Bloque>
+          )}
+          {tiene("tierra") && (
+            <Bloque titulo="Tierra" mostrar={p.servicios.length > 1}>
+              <Opciones
+                nombre="Tipo de tierra"
+                valor={p.tierraTipo}
+                opciones={TIERRAS}
+                onChange={(v) => set("tierraTipo", v)}
+                error={errores.tierraTipo}
+              />
+              <Cantidad etiqueta="Cantidad de volquetes de tierra" valor={p.tierraCantidad} onChange={(n) => set("tierraCantidad", n)} error={errores.tierraCantidad} />
+            </Bloque>
+          )}
+          {tiene("obrador") && (
+            <Aviso>El obrador va incluido en el pedido: es alquiler mensual y no necesita más datos.</Aviso>
+          )}
+        </Seccion>
+      )}
+
+      {paso === "direccion" && (
+        <Seccion titulo="¿Dónde lo dejamos?" sub="La dirección y las indicaciones nos ayudan a llegar sin vueltas." tituloRef={tituloRef}>
+          <Opciones
+            nombre="zona"
+            valor={p.esSanFrancisco ? "sf" : "otra"}
+            opciones={[
+              { id: "sf", titulo: "En San Francisco" },
+              { id: "otra", titulo: "En otra localidad", desc: "EKONO confirma si llega y el costo del traslado." },
+            ]}
+            onChange={(v) => set("esSanFrancisco", v === "sf")}
+          />
+          {!p.esSanFrancisco && (
+            <Campo id="localidad" etiqueta="Localidad" error={errores.localidad}>
+              <input id="localidad" className={inputCls(errores.localidad)} placeholder="Ej.: Frontera" autoComplete="address-level2"
+                value={p.localidad} onChange={(e) => set("localidad", e.target.value)} />
+            </Campo>
+          )}
+          <Campo id="calle" etiqueta="Calle y número" error={errores.calle}>
+            <input id="calle" className={inputCls(errores.calle)} placeholder="Ej.: San Martín 245" autoComplete="street-address"
+              value={p.calle} onChange={(e) => set("calle", e.target.value)} />
+          </Campo>
+          <Campo id="indicaciones" etiqueta="Indicaciones para el chofer (opcional)">
+            <textarea id="indicaciones" rows={3} className={inputCls()} placeholder="Ej.: dejar detrás del portón azul. La entrada está junto al almacén."
+              value={p.indicaciones} onChange={(e) => set("indicaciones", e.target.value)} />
+          </Campo>
+          <Aviso>Agregá referencias visibles, portones, entradas o cualquier detalle importante.</Aviso>
+        </Seccion>
+      )}
+
+      {paso === "fecha" && (
+        <Seccion titulo="¿Qué día lo necesitás?" sub="Elegí cuándo querés recibirlo. EKONO te confirmará la disponibilidad." tituloRef={tituloRef}>
+          <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
+            <InputFecha value={p.fecha} onChange={(v) => set("fecha", v)} invalido={!!errores.fecha} />
+          </Campo>
+          <Campo id="horario" etiqueta="¿En qué horario pueden recibirlo?">
+            <select id="horario" className={inputCls()} value={p.horario} onChange={(e) => set("horario", e.target.value as Pedido["horario"])}>
+              {HORARIOS.map((h) => (
+                <option key={h.id} value={h.id}>{h.titulo}</option>
+              ))}
+            </select>
+          </Campo>
+          <Campo id="nombre" etiqueta="Nombre de quien recibe" error={errores.nombre}>
+            <input id="nombre" className={inputCls(errores.nombre)} placeholder="Nombre y apellido" autoComplete="name"
+              value={p.nombre} onChange={(e) => set("nombre", e.target.value)} />
+          </Campo>
+          <Campo id="whatsapp" etiqueta="Número de WhatsApp" error={errores.whatsapp}>
+            <input id="whatsapp" type="tel" inputMode="tel" className={inputCls(errores.whatsapp)} placeholder="Con característica, ej. 3564 15-123456"
+              autoComplete="tel-national" value={p.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+          </Campo>
+          <Aviso>Lo usamos para asociar tu pedido y avisarte cuando EKONO lo revise.</Aviso>
+        </Seccion>
+      )}
+
+      {paso === "pago" && (
+        <Seccion titulo="¿Cómo pagás?" sub="Si sos cliente industrial, usamos la tarifa acordada con tu empresa." tituloRef={tituloRef}>
+          <Opciones
+            nombre="tipoCliente"
+            valor={p.tipoCliente}
+            opciones={[
+              { id: "particular", titulo: "Pedido particular", desc: "Se aplica la tarifa vigente para particulares." },
+              { id: "empresa", titulo: "Empresa o cliente industrial", desc: "Buscamos el acuerdo por CUIT o razón social." },
+            ]}
+            onChange={(v) => {
+              set("tipoCliente", v);
+              if (v === "particular" && p.pago === "cuenta_corriente") set("pago", "efectivo");
+            }}
+          />
+          {p.tipoCliente === "empresa" && (
+            <div className="space-y-4">
+              <Campo id="razonSocial" etiqueta="Razón social" error={errores.razonSocial}>
+                <input id="razonSocial" className={inputCls(errores.razonSocial)} autoComplete="organization"
+                  value={p.razonSocial} onChange={(e) => set("razonSocial", e.target.value)} />
+              </Campo>
+              <Campo id="cuit" etiqueta="CUIT" error={errores.cuit}>
+                <input id="cuit" inputMode="numeric" className={inputCls(errores.cuit)} placeholder="30-12345678-9"
+                  value={p.cuit} onChange={(e) => set("cuit", e.target.value)} />
+              </Campo>
+            </div>
+          )}
+          <h2 className="pt-2 text-sm font-semibold">Forma de pago</h2>
+          <Opciones
+            nombre="pago"
+            valor={p.pago}
+            opciones={PAGOS.filter((x) => !x.soloEmpresa || p.tipoCliente === "empresa")}
+            onChange={(v) => set("pago", v)}
+            error={errores.pago}
+          />
+        </Seccion>
+      )}
+
+      {paso === "resumen" && (
+        <Seccion titulo="Revisá tu pedido" sub="Si está todo bien, envialo. EKONO lo revisa y te confirma el precio." tituloRef={tituloRef}>
+          <div className="flex items-start justify-between rounded-r-xl border-l-4 border-verde bg-aviso px-4 py-3">
+            <div>
+              <p className="font-display text-[0.7rem] font-extrabold uppercase tracking-widest text-verde">Cliente</p>
+              <p className="mt-0.5 font-bold">
+                {p.tipoCliente === "empresa" ? p.razonSocial : p.nombre}
+                {p.tipoCliente === "empresa" && <span className="font-normal text-suave"> · CUIT {p.cuit}</span>}
+              </p>
+            </div>
+            <button type="button" onClick={() => irA(p.tipoCliente === "empresa" ? "pago" : "fecha")} className="text-sm font-semibold text-verde">Cambiar</button>
+          </div>
+          <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">Detalle del pedido</h2>
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-borde bg-white px-4 py-3">
+            <ul className="flex-1 divide-y divide-borde">
+              {lineasPedido(p).map((l) => (
+                <li key={l.servicio} className="py-2">
+                  <p className="text-lg font-bold">{l.titulo}</p>
+                  {l.detalle && <p className="text-suave">{l.detalle}</p>}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => irA("servicio")} className="pt-2 text-sm font-semibold text-verde">Cambiar</button>
+          </div>
+          <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega y pago</h2>
+          <dl className="divide-y divide-borde overflow-hidden rounded-xl border border-borde bg-white">
+            <Fila t="Dirección" v={`${p.calle}, ${p.esSanFrancisco ? "San Francisco" : p.localidad}${p.indicaciones ? ` — ${p.indicaciones}` : ""}`} irA={() => irA("direccion")} />
+            <Fila t="Entrega" v={`${fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
+            <Fila t="Recibe" v={`${p.nombre} · ${p.whatsapp}`} irA={() => irA("fecha")} />
+            <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
+          </dl>
+          <div className="flex items-center justify-between rounded-xl bg-aviso px-4 py-3">
+            <span className="font-bold">Precio</span>
+            <span className="font-display font-extrabold text-verde">Lo confirma EKONO</span>
+          </div>
+          {envio && !envio.ok && (
+            <p role="alert" className="rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
+              {envio.msg}
+            </p>
+          )}
+        </Seccion>
+      )}
+
+      <div className="mt-auto flex gap-3 pt-8">
+        {idx > 0 && (
+          <button type="button" onClick={volver} className="flex items-center gap-2 rounded-xl border border-borde bg-white px-5 py-4 font-semibold hover:border-verde/50">
+            <IconoAtras className="h-5 w-5" />
+            Volver
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={continuar}
+          disabled={enviando}
+          className="flex-1 rounded-xl bg-verde py-4 font-display font-extrabold uppercase tracking-wide text-white transition hover:bg-verde-osc disabled:opacity-60"
+        >
+          {paso === "resumen" ? (enviando ? "Enviando…" : "Enviar pedido") : "Continuar"}
+        </button>
+      </div>
+
+      <div className="mt-5 text-center">
+        <p className="text-sm text-suave">¿Querés ayuda para hacer el pedido?</p>
+        <a
+          href={wappHref}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 inline-flex items-center gap-2 rounded-full border border-verde/40 bg-sel px-4 py-2 text-sm font-semibold text-verde transition hover:border-verde"
+        >
+          <IconoWhatsapp className="h-5 w-5" />
+          Escribinos por WhatsApp
+        </a>
+      </div>
+    </Marco>
+  );
+}
+
+/* ---------- Piezas de UI ---------- */
+
+function Marco({
+  children, telHref, wappHref, progreso, total, pie, onAtras, onIrPaso,
+}: {
+  children: React.ReactNode;
+  telHref: string;
+  wappHref: string;
+  progreso: number;
+  total: number;
+  pie?: React.ReactNode;
+  onAtras?: () => void;
+  onIrPaso?: (i: number) => void;
+}) {
+  const circulo = "flex h-10 w-10 items-center justify-center rounded-full border border-white/50 transition hover:bg-white/10";
+  return (
+    <div className="flex min-h-dvh w-full flex-col bg-crema md:min-h-0 md:overflow-hidden md:rounded-3xl md:shadow-2xl">
+      <header className="sticky top-0 z-10 bg-verde px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-white md:static">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            {onAtras && (
+              <button type="button" onClick={onAtras} aria-label="Volver al paso anterior" className={`${circulo} -ml-1`}>
+                <IconoAtras className="h-5 w-5" />
+              </button>
+            )}
+            <Logo className="h-11 w-auto" />
+          </div>
+          <div className="flex items-center gap-2">
+            {telHref && (
+              <a href={telHref} aria-label="Llamar a EKONO" className={circulo}>
+                <IconoTelefono className="h-5 w-5" />
+              </a>
+            )}
+            <a
+              href={wappHref}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-verde transition hover:bg-white/90"
+            >
+              <IconoWhatsapp className="h-5 w-5" />
+              WhatsApp
+            </a>
+          </div>
+        </div>
+        <div className="mt-4 flex gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={progreso} aria-label="Progreso del pedido">
+          {Array.from({ length: total }, (_, i) =>
+            onIrPaso && i < progreso - 1 ? (
+              // Los pasos ya hechos se pueden tocar para volver a ellos.
+              <button key={i} type="button" onClick={() => onIrPaso(i)} aria-label={`Volver al paso ${i + 1}`} className="group -my-2 flex-1 py-2">
+                <span className="block h-1 rounded-full bg-white transition group-hover:bg-lima" />
+              </button>
+            ) : (
+              <span key={i} className={`h-1 flex-1 rounded-full ${i < progreso ? "bg-white" : "bg-white/30"}`} />
+            ),
+          )}
+        </div>
+      </header>
+      <main className="flex flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">{children}
+        {pie && <div className="mt-10 md:hidden">{pie}</div>}
+      </main>
+    </div>
+  );
+}
+
+function Seccion({ titulo, sub, children, tituloRef }: { titulo: string; sub: string; children: React.ReactNode; tituloRef: React.Ref<HTMLHeadingElement> }) {
+  return (
+    <section className="mt-2 space-y-4">
+      <div>
+        <h1 ref={tituloRef} tabIndex={-1} className="font-display text-[1.7rem] font-extrabold leading-tight tracking-tight outline-none">
+          {titulo}
+        </h1>
+        <p className="mt-2 text-suave">{sub}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Opciones<T extends string>({
+  nombre, valor, opciones, onChange, error,
+}: {
+  nombre: string;
+  valor: T | null;
+  opciones: { id: T; titulo: string; desc?: string }[];
+  onChange: (v: T) => void;
+  error?: string;
+}) {
+  return (
+    <div>
+      <div role="radiogroup" aria-label={nombre} className="space-y-3">
+        {opciones.map((o) => {
+          const activo = valor === o.id;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              onClick={() => onChange(o.id)}
+              className={`block w-full rounded-2xl border px-5 py-4 text-left transition ${
+                activo ? "border-verde bg-sel ring-1 ring-verde" : "border-borde bg-white hover:border-verde/40"
+              }`}
+            >
+              <span className="block text-lg font-semibold">{o.titulo}</span>
+              {o.desc && <span className="mt-1 block text-[0.95rem] text-suave">{o.desc}</span>}
+            </button>
+          );
+        })}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
+    </div>
+  );
+}
+
+/** Botonera de selección múltiple: cada opción se marca y desmarca con un tilde. */
+function Multiple<T extends string>({
+  nombre, elegidos, opciones, onAlternar, error,
+}: {
+  nombre: string;
+  elegidos: T[];
+  opciones: { id: T; titulo: string; desc?: string }[];
+  onAlternar: (v: T) => void;
+  error?: string;
+}) {
+  return (
+    <div>
+      <div role="group" aria-label={nombre} className="space-y-3">
+        {opciones.map((o) => {
+          const activo = elegidos.includes(o.id);
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="checkbox"
+              aria-checked={activo}
+              onClick={() => onAlternar(o.id)}
+              className={`flex w-full items-start gap-4 rounded-2xl border px-5 py-4 text-left transition ${
+                activo ? "border-verde bg-sel ring-1 ring-verde" : "border-borde bg-white hover:border-verde/40"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                  activo ? "border-verde bg-verde text-white" : "border-borde bg-white"
+                }`}
+              >
+                {activo && (
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12l5 5L20 7" />
+                  </svg>
+                )}
+              </span>
+              <span>
+                <span className="block text-lg font-semibold">{o.titulo}</span>
+                {o.desc && <span className="mt-1 block text-[0.95rem] text-suave">{o.desc}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
+    </div>
+  );
+}
+
+/** Bloque de un servicio dentro del paso de detalle (el título solo se ve si hay varios). */
+function Bloque({ titulo, mostrar, children }: { titulo: string; mostrar: boolean; children: React.ReactNode }) {
+  if (!mostrar) return <div className="space-y-4">{children}</div>;
+  return (
+    <div className="space-y-4 rounded-2xl border border-borde bg-white/60 p-4">
+      <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">{titulo}</h2>
+      {children}
+    </div>
+  );
+}
+
+function Cantidad({ etiqueta, valor, onChange, error }: { etiqueta: string; valor: number; onChange: (n: number) => void; error?: string }) {
+  const btn = "h-14 w-14 rounded-xl border border-borde bg-white text-2xl font-semibold disabled:opacity-40";
+  return (
+    <div>
+      <p className="mb-2 font-semibold">{etiqueta}</p>
+      <div className="flex items-center gap-4">
+        <button type="button" className={btn} aria-label="Restar" disabled={valor <= 1} onClick={() => onChange(Math.max(1, valor - 1))}>−</button>
+        <span className="min-w-10 text-center text-2xl font-bold" aria-live="polite">{valor}</span>
+        <button type="button" className={btn} aria-label="Sumar" disabled={valor >= 50} onClick={() => onChange(Math.min(50, valor + 1))}>+</button>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
+    </div>
+  );
+}
+
+function Campo({ id, etiqueta, error, children }: { id: string; etiqueta: string; error?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-2 block font-semibold">{etiqueta}</label>
+      {children}
+      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
+    </div>
+  );
+}
+
+function InputFecha({ value, onChange, invalido }: { value: string; onChange: (v: string) => void; invalido: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  // La fecha mínima se calcula en el navegador (no durante el prerender).
+  useEffect(() => {
+    if (ref.current) ref.current.min = hoyAR();
+  }, []);
+  return (
+    <input ref={ref} id="fecha" type="date" className={inputCls(invalido ? "x" : undefined)} value={value}
+      aria-invalid={invalido} onChange={(e) => onChange(e.target.value)} />
+  );
+}
+
+function Aviso({ children }: { children: React.ReactNode }) {
+  return <p className="rounded-xl bg-aviso p-4 text-[0.95rem] text-texto/80">{children}</p>;
+}
+
+function Fila({ t, v, irA }: { t: string; v: string; irA: () => void }) {
+  return (
+    <div className="flex items-start gap-3 px-4 py-3">
+      <div className="flex-1">
+        <dt className="text-xs font-semibold uppercase tracking-wide text-suave">{t}</dt>
+        <dd className="mt-0.5">{v}</dd>
+      </div>
+      <button type="button" onClick={irA} className="text-sm font-semibold text-verde">Cambiar</button>
+    </div>
+  );
+}
+
+const inputCls = (error?: string) =>
+  `w-full rounded-xl border bg-white px-4 py-4 text-lg outline-none transition placeholder:text-suave/70 focus:border-verde focus:ring-2 focus:ring-verde/20 ${
+    error ? "border-error" : "border-borde"
+  }`;

@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+/* Paleta tomada del Instagram y de la hoja de presupuesto de EKONO */
+@theme inline {
+  --color-verde: #14934b;      /* verde marca (EKONO del presupuesto) */
+  --color-verde-osc: #0f7a3d;
+  --color-verde-noche: #0c2f1d; /* fondo escritorio */
+  --color-lima: #b8dc8a;       /* línea lima del pie del presupuesto */
+  --color-crema: #ffffff;
+  --color-borde: #d5e2d6;
+  --color-texto: #1b3a29;      /* títulos verde oscuro del presupuesto */
+  --color-suave: #5d6f63;
+  --color-sel: #eaf5ec;
+  --color-aviso: #eff6ef;      /* paneles verde claro del presupuesto */
+  --color-error: #b42318;
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-montserrat);
+}
+
+html,
+body {
+  background: var(--color-verde-noche);
+  color: var(--color-texto);
+  font-family: var(--font-inter), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input[type="date"] {
+  min-height: 3.5rem;
+}
