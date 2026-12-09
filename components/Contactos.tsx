@@ -7,7 +7,7 @@ type Props = { tel: string; wapp: string; oscuro?: boolean };
 /** Bloque de contacto con los mismos datos del pie del presupuesto. */
 export default function Contactos({ tel, wapp, oscuro = false }: Props) {
   const c = oscuro
-    ? { etiqueta: "text-lima", texto: "text-white", suave: "text-white/65", linea: "border-white/15", icono: "bg-white/10 text-lima", hover: "hover:bg-white/5" }
+    ? { etiqueta: "text-verde-vivo", texto: "text-white", suave: "text-white/65", linea: "border-white/10", icono: "bg-white/[0.06] text-verde-vivo", hover: "hover:bg-white/5" }
     : { etiqueta: "text-verde", texto: "text-texto", suave: "text-suave", linea: "border-lima", icono: "bg-sel text-verde", hover: "hover:bg-sel/60" };
 
   const filas = [
