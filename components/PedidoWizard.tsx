@@ -239,7 +239,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
       </p>
 
       {paso === "servicio" && (
-        <Seccion titulo="¿Qué necesitás?" sub="Podés elegir más de uno y los pedís juntos, con una sola entrega." tituloRef={tituloRef}>
+        <Seccion titulo="¿Qué necesitás?" tituloRef={tituloRef}>
           <Multiple
             nombre="Servicios"
             elegidos={p.servicios}
@@ -609,14 +609,14 @@ function Marco({
   );
 }
 
-function Seccion({ titulo, sub, children, tituloRef }: { titulo: string; sub: string; children: React.ReactNode; tituloRef: React.Ref<HTMLHeadingElement> }) {
+function Seccion({ titulo, sub, children, tituloRef }: { titulo: string; sub?: string; children: React.ReactNode; tituloRef: React.Ref<HTMLHeadingElement> }) {
   return (
     <section className="mt-2 space-y-4">
       <div>
         <h1 ref={tituloRef} tabIndex={-1} className="font-display text-[1.7rem] font-extrabold leading-tight tracking-tight outline-none">
           {titulo}
         </h1>
-        <p className="mt-2 text-suave">{sub}</p>
+        {sub && <p className="mt-2 text-suave">{sub}</p>}
       </div>
       {children}
     </section>
