@@ -11,7 +11,7 @@ const display = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], 
 export const metadata: Metadata = {
   metadataBase: new URL(urlBase()),
   title: "EKONO — Pedí tu servicio",
-  description: "Soluciones integrales para la construcción en San Francisco: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
+  description: "Soluciones integrales para la construcción: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
   // Lo que se ve al compartir el enlace por WhatsApp, redes, etc.
   openGraph: {
     type: "website",
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     siteName: "EKONO",
     url: "/",
     title: "EKONO — Pedí tu servicio",
-    description: "Soluciones integrales para la construcción en San Francisco: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
+    description: "Soluciones integrales para la construcción: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
   },
   applicationName: "EKONO",
   appleWebApp: { capable: true, title: "EKONO", statusBarStyle: "default" },
