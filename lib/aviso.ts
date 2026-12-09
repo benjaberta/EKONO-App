@@ -1,5 +1,6 @@
 import "server-only";
 import { EMPRESA } from "@/lib/empresa";
+import { urlBase } from "@/lib/url";
 
 /**
  * Aviso por email a EKONO cuando entra un pedido nuevo.
@@ -20,6 +21,7 @@ export type DatosAviso = {
   cuit?: string;
   direccion: string;
   indicaciones?: string;
+  mapa?: string; // enlace a Google Maps con el punto que marcó el cliente
   fecha: string; // ya formateada
   horario: string;
   recibe: string;
@@ -29,14 +31,6 @@ export type DatosAviso = {
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-
-function urlBase() {
-  const propia = process.env.NEXT_PUBLIC_SITE_URL;
-  if (propia) return propia.replace(/\/$/, "");
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL; // la completa Vercel sola
-  if (vercel) return `https://${vercel}`;
-  return "http://localhost:3000";
-}
 
 /** WhatsApp del cliente → enlace wa.me (celular argentino: 549 + número). */
 function waCliente(n: string) {
@@ -85,6 +79,7 @@ export function armarEmail(d: DatosAviso) {
       ${fila("Fecha", `${esc(d.fecha)} · ${esc(d.horario)}`)}
       ${fila("Dirección", esc(d.direccion))}
       ${d.indicaciones ? fila("Indicaciones", esc(d.indicaciones)) : ""}
+      ${d.mapa ? fila("Ubicación", `<a href="${esc(d.mapa)}" style="color:#14934b">Ver punto en el mapa</a>`) : ""}
       ${fila("Recibe", esc(d.recibe))}
       ${fila("WhatsApp", `<a href="https://wa.me/${waCliente(d.whatsapp)}" style="color:#14934b">${esc(d.whatsapp)}</a>`)}
       ${fila("Pago", esc(d.pago))}
@@ -106,6 +101,7 @@ export function armarEmail(d: DatosAviso) {
     ...d.lineas.map((l) => `  • ${l.titulo}${l.detalle ? ` — ${l.detalle}` : ""}`),
     `Entrega: ${d.fecha} · ${d.horario}`,
     `Dirección: ${d.direccion}${d.indicaciones ? ` (${d.indicaciones})` : ""}`,
+    ...(d.mapa ? [`Ubicación: ${d.mapa}`] : []),
     `Recibe: ${d.recibe} · WhatsApp ${d.whatsapp}`,
     `Pago: ${d.pago}`,
     ``,
@@ -116,14 +112,13 @@ export function armarEmail(d: DatosAviso) {
   return { asunto, html, texto };
 }
 
-/** Manda el aviso. Nunca lanza error: si falla, lo deja en el log y el pedido sigue guardado. */
-export async function avisarPedidoNuevo(d: DatosAviso): Promise<boolean> {
+/** Manda un mail a EKONO por Resend. Nunca lanza error: si falla, queda en el log. */
+async function enviarMail(asunto: string, html: string, texto: string, ref: string): Promise<boolean> {
   const clave = process.env.RESEND_API_KEY;
   if (!clave) {
-    console.warn("aviso: falta RESEND_API_KEY, no se envió el email del pedido", d.codigo);
+    console.warn("aviso: falta RESEND_API_KEY, no se envió el email", ref);
     return false;
   }
-  const { asunto, html, texto } = armarEmail(d);
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -146,4 +141,33 @@ export async function avisarPedidoNuevo(d: DatosAviso): Promise<boolean> {
     console.error("aviso: no se pudo enviar el email", e instanceof Error ? e.message : e);
     return false;
   }
+}
+
+/** Aviso de pedido nuevo. Si falla, el pedido sigue guardado. */
+export async function avisarPedidoNuevo(d: DatosAviso): Promise<boolean> {
+  const { asunto, html, texto } = armarEmail(d);
+  return enviarMail(asunto, html, texto, d.codigo);
+}
+
+/** Aviso de que el cliente subió el comprobante de transferencia. */
+export async function avisarComprobante(d: { id: string; codigo: string; cliente: string; total: string }): Promise<boolean> {
+  const panel = `${urlBase()}/panel/${d.id}`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f5f8f5;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f8f5;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
+  <tr><td style="background:#eff6ef;padding:20px 28px;border-bottom:3px solid #14934b">
+    <span style="font-size:28px;font-weight:900;color:#14934b;letter-spacing:1px">EKONO</span>
+    <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">Comprobante recibido</span>
+  </td></tr>
+  <tr><td style="padding:24px 28px 8px">
+    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
+    <div style="color:#5d6f63;font-size:15px;margin-top:6px">${esc(d.cliente)} subió el comprobante de transferencia por ${esc(d.total)}.</div>
+    <div style="color:#5d6f63;font-size:15px;margin-top:6px">Revisá que el pago haya entrado y confirmá la entrega desde el panel.</div>
+  </td></tr>
+  <tr><td style="padding:20px 28px 28px" align="center">
+    <a href="${esc(panel)}" style="display:inline-block;background:#14934b;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:10px;letter-spacing:1px">VER COMPROBANTE</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+  const texto = `${d.cliente} subió el comprobante de transferencia del pedido ${d.codigo} (${d.total}).\nRevisá que el pago haya entrado y confirmá la entrega: ${panel}`;
+  return enviarMail(`Comprobante de pago · ${d.codigo} · ${d.total}`, html, texto, d.codigo);
 }

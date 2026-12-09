@@ -3,6 +3,7 @@
 export type Servicio = "volquete" | "obrador" | "bano" | "tierra";
 export type Carga = "basura" | "poda" | "tierra" | "escombro" | "otro";
 export type TipoTierra = "negra" | "colorada" | "mezcla";
+export type UbicacionVolquete = "calle" | "terreno";
 export type Horario = "todo" | "manana" | "tarde";
 export type TipoCliente = "particular" | "empresa";
 export type Pago = "efectivo" | "transferencia" | "cuenta_corriente";
@@ -17,11 +18,15 @@ export type Pedido = {
   banosMeses: number; // baño químico: meses de alquiler
   obradorMeses: number; // obrador: meses de alquiler
   esEvento: boolean; // baño químico
+  ubicacionVolquete: UbicacionVolquete | null; // volquete: en la calle o adentro del terreno
+  latitud: number | null; // punto en el mapa (opcional, "usar mi ubicación")
+  longitud: number | null;
   calle: string;
   esSanFrancisco: boolean;
   localidad: string;
   indicaciones: string;
   fecha: string; // yyyy-mm-dd
+  loAntesPosible: boolean; // si es true, la fecha es la de hoy
   horario: Horario;
   nombre: string;
   whatsapp: string;
@@ -41,11 +46,15 @@ export const pedidoVacio: Pedido = {
   banosMeses: 1,
   obradorMeses: 1,
   esEvento: false,
+  ubicacionVolquete: null,
+  latitud: null,
+  longitud: null,
   calle: "",
   esSanFrancisco: true,
   localidad: "",
   indicaciones: "",
   fecha: "",
+  loAntesPosible: false,
   horario: "todo",
   nombre: "",
   whatsapp: "",
@@ -60,7 +69,7 @@ export const M3_POR_VOLQUETE = 5;
 
 // El orden de esta lista es el orden en que se muestran y se guardan.
 export const SERVICIOS: { id: Servicio; titulo: string; desc: string }[] = [
-  { id: "volquete", titulo: "Volquete", desc: "Para retirar basura, poda o restos de obra." },
+  { id: "volquete", titulo: "Volquete", desc: "Para retirar basura, poda, escombro y otros residuos." },
   { id: "obrador", titulo: "Obrador", desc: "Espacio cerrado para guardar materiales y equipos. Alquiler mensual." },
   { id: "bano", titulo: "Baño químico", desc: "Para tu obra o evento. Alquiler mensual." },
   { id: "tierra", titulo: "Tierra", desc: `Tierra negra, colorada o mezcla. Cada volquete trae ${M3_POR_VOLQUETE} m³.` },
@@ -73,6 +82,14 @@ export const CARGAS: { id: Carga; titulo: string; desc?: string }[] = [
   { id: "escombro", titulo: "Escombro" },
   { id: "otro", titulo: "Otro", desc: "Contanos qué vas a cargar." },
 ];
+
+export const UBICACIONES: { id: UbicacionVolquete; titulo: string; desc: string }[] = [
+  { id: "calle", titulo: "En la calle", desc: "Frente a la casa u obra, junto al cordón." },
+  { id: "terreno", titulo: "Adentro del terreno", desc: "En la obra, patio o lote. Contanos cómo se entra." },
+];
+
+/** Lo que no se puede tirar en el volquete. */
+export const PROHIBIDOS = "neumáticos, baterías, pinturas, solventes, aceites, residuos peligrosos o patológicos";
 
 export const HORARIOS: { id: Horario; titulo: string }[] = [
   { id: "todo", titulo: "Durante el día" },
@@ -94,6 +111,7 @@ export const TIERRAS: { id: TipoTierra; titulo: string; desc: string }[] = [
 ];
 export const nombreTierra = (t: TipoTierra | null) => TIERRAS.find((x) => x.id === t)?.titulo ?? "Tierra";
 export const nombreCarga = (c: Carga | null) => CARGAS.find((x) => x.id === c)?.titulo ?? "";
+export const nombreUbicacion = (u: UbicacionVolquete | null) => UBICACIONES.find((x) => x.id === u)?.titulo ?? "";
 export const nombreHorario = (h: Horario) => HORARIOS.find((x) => x.id === h)?.titulo ?? "";
 export const nombrePago = (p: Pago) => PAGOS.find((x) => x.id === p)?.titulo ?? "";
 
@@ -116,7 +134,7 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 export function detalleServicio(s: Servicio, p: Pedido): string {
   switch (s) {
     case "volquete":
-      return p.carga ? `Carga: ${textoCarga(p)}` : "";
+      return [p.carga && `Carga: ${textoCarga(p)}`, p.ubicacionVolquete && nombreUbicacion(p.ubicacionVolquete).toLowerCase()].filter(Boolean).join(" · ");
     case "obrador":
       return `Alquiler por ${plural(p.obradorMeses, "mes", "meses")}`;
     case "bano":
@@ -156,11 +174,15 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
   }
   if (paso === "direccion") {
     if (p.calle.trim().length < 3) e.calle = "Ingresá calle y número.";
+    if (tiene("volquete") && !p.ubicacionVolquete) e.ubicacionVolquete = "Elegí dónde dejamos el volquete.";
+    const coords = [p.latitud, p.longitud];
+    if (coords.some((c) => c != null) && (coords.some((c) => c == null || !Number.isFinite(c)) || Math.abs(p.latitud!) > 90 || Math.abs(p.longitud!) > 180))
+      e.ubicacion = "La ubicación no es válida. Volvé a marcarla.";
     if (!p.esSanFrancisco && p.localidad.trim().length < 2) e.localidad = "Ingresá la localidad.";
   }
   if (paso === "fecha") {
-    if (!p.fecha) e.fecha = "Elegí una fecha de entrega.";
-    else if (hoy && p.fecha < hoy) e.fecha = "La fecha no puede ser anterior a hoy.";
+    if (!p.fecha && !p.loAntesPosible) e.fecha = "Elegí una fecha de entrega.";
+    else if (hoy && !p.loAntesPosible && p.fecha < hoy) e.fecha = "La fecha no puede ser anterior a hoy.";
     if (p.nombre.trim().length < 2) e.nombre = "Ingresá el nombre de quien recibe.";
     const d = soloDigitos(p.whatsapp);
     if (d.length < 10 || d.length > 13) e.whatsapp = "Ingresá un número con característica, ej. 3564 15-123456.";

@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { crearPedido } from "@/app/actions";
+import Link from "next/link";
 import Logo from "@/components/Logo";
 import { enlaceWhatsapp } from "@/lib/empresa";
-import { IconoAtras, IconoTelefono, IconoWhatsapp } from "@/components/Iconos";
+import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import {
   type Pedido,
   pedidoVacio,
@@ -22,6 +23,8 @@ import {
   lineasPedido,
   M3_POR_VOLQUETE,
   MAX_MESES,
+  UBICACIONES,
+  PROHIBIDOS,
 } from "@/lib/pedido";
 
 type Props = { tel: string; wapp: string; pie?: React.ReactNode };
@@ -30,6 +33,31 @@ type PasoId = "servicio" | "detalle" | "direccion" | "fecha" | "pago" | "resumen
 /** Fecha de hoy en Argentina, formato yyyy-mm-dd. */
 const hoyAR = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
+
+// Datos que se recuerdan en el celular para el próximo pedido (nunca salen del dispositivo).
+const CLAVE_DATOS = "ekono:cliente";
+const CAMPOS_RECORDADOS = ["nombre", "whatsapp", "tipoCliente", "razonSocial", "cuit", "pago", "calle", "esSanFrancisco", "localidad", "indicaciones"] as const;
+type Recordados = Partial<Pick<Pedido, (typeof CAMPOS_RECORDADOS)[number]>>;
+
+function leerRecordados(): Recordados | null {
+  try {
+    const crudo = JSON.parse(localStorage.getItem(CLAVE_DATOS) ?? "null");
+    if (!crudo || typeof crudo !== "object") return null;
+    const r: Record<string, unknown> = {};
+    for (const k of CAMPOS_RECORDADOS) if (typeof crudo[k] === typeof pedidoVacio[k]) r[k] = crudo[k];
+    return Object.keys(r).length ? (r as Recordados) : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarRecordados(p: Pedido) {
+  try {
+    localStorage.setItem(CLAVE_DATOS, JSON.stringify(Object.fromEntries(CAMPOS_RECORDADOS.map((k) => [k, p[k]]))));
+  } catch {
+    // Sin almacenamiento (modo privado): no pasa nada.
+  }
+}
 
 const fechaLarga = (iso: string) => {
   if (!iso) return "";
@@ -44,6 +72,25 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
   const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string } | null>(null);
   const [enviando, startTransition] = useTransition();
   const tituloRef = useRef<HTMLHeadingElement>(null);
+  const [recordados, setRecordados] = useState<Recordados | null>(null);
+
+  // Datos del último pedido hecho desde este celular: completan contacto y pago.
+  // La dirección no se completa sola (cambia de obra en obra): se ofrece con un botón.
+  useEffect(() => {
+    const r = leerRecordados();
+    if (!r) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
+    setRecordados(r);
+    setP((prev) => ({
+      ...prev,
+      nombre: r.nombre ?? prev.nombre,
+      whatsapp: r.whatsapp ?? prev.whatsapp,
+      tipoCliente: r.tipoCliente ?? prev.tipoCliente,
+      razonSocial: r.razonSocial ?? prev.razonSocial,
+      cuit: r.cuit ?? prev.cuit,
+      pago: r.pago ?? prev.pago,
+    }));
+  }, []);
 
   const pasos = useMemo<PasoId[]>(
     () =>
@@ -98,6 +145,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
     if (paso === "resumen") {
       startTransition(async () => {
         const r = await crearPedido(p);
+        if (r.ok) guardarRecordados(p);
         setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
       });
       return;
@@ -144,7 +192,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
           <a
             href={enlaceWhatsapp(
               wapp,
-              `Hola EKONO, acabo de hacer el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${fechaLarga(p.fecha)}).`,
+              `Hola EKONO, acabo de hacer el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
             )}
             target="_blank"
             rel="noreferrer"
@@ -152,10 +200,23 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
           >
             Avisar a EKONO por WhatsApp
           </a>
+          <Link
+            href={`/pedido/${envio.codigo}`}
+            className="mt-3 w-full rounded-xl border-2 border-verde bg-white py-4 font-display font-extrabold uppercase tracking-wide text-verde"
+          >
+            Seguir mi pedido
+          </Link>
+          <p className="mt-2 text-sm text-suave">
+            {p.pago === "transferencia"
+              ? "Guardá ese enlace: cuando EKONO apruebe el pedido, ahí subís el comprobante de la transferencia."
+              : "Guardá ese enlace para ver cómo va tu pedido."}
+          </p>
           <button
             type="button"
             onClick={() => {
-              setP(pedidoVacio);
+              const r = leerRecordados();
+              setRecordados(r);
+              setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
               setPaso("servicio");
               window.history.replaceState(null, "");
@@ -203,7 +264,10 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
                     value={p.cargaOtro} aria-invalid={!!errores.cargaOtro} onChange={(e) => set("cargaOtro", e.target.value)} />
                 </Campo>
               )}
-              <Aviso>Los volquetes de EKONO tienen un único tamaño.</Aviso>
+              <Aviso>Los volquetes de EKONO tienen un único tamaño y se dejan <strong>2 días</strong>. Si lo necesitás menos o más tiempo, lo coordinás con EKONO.</Aviso>
+              <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-[0.95rem] text-amber-950">
+                <strong>No se puede cargar:</strong> {PROHIBIDOS}.
+              </p>
             </Bloque>
           )}
           {tiene("bano") && (
@@ -234,7 +298,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
               />
               <Cantidad etiqueta="Cantidad de volquetes de tierra" valor={p.tierraCantidad} onChange={(n) => set("tierraCantidad", n)} error={errores.tierraCantidad} />
               <Aviso>
-                Cada volquete trae {M3_POR_VOLQUETE} m³ de tierra. Con {p.tierraCantidad} {p.tierraCantidad === 1 ? "volquete" : "volquetes"} son{" "}
+                Cada volquete trae {M3_POR_VOLQUETE} m³ de tierra y se descarga en el lugar. Con {p.tierraCantidad} {p.tierraCantidad === 1 ? "volquete" : "volquetes"} son{" "}
                 <strong>{p.tierraCantidad * M3_POR_VOLQUETE} m³</strong>.
               </Aviso>
             </Bloque>
@@ -266,6 +330,21 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
                 value={p.localidad} onChange={(e) => set("localidad", e.target.value)} />
             </Campo>
           )}
+          {recordados?.calle && p.calle !== recordados.calle && (
+            <button
+              type="button"
+              onClick={() => {
+                set("calle", recordados.calle ?? "");
+                set("esSanFrancisco", recordados.esSanFrancisco ?? true);
+                set("localidad", recordados.localidad ?? "");
+                set("indicaciones", recordados.indicaciones ?? "");
+              }}
+              className="w-full rounded-xl border border-dashed border-verde/60 bg-sel px-4 py-3 text-left text-[0.95rem]"
+            >
+              <span className="font-semibold text-verde">Usar la dirección anterior</span>
+              <span className="block text-suave">{recordados.calle}{recordados.esSanFrancisco === false && recordados.localidad ? `, ${recordados.localidad}` : ""}</span>
+            </button>
+          )}
           <Campo id="calle" etiqueta="Calle y número" error={errores.calle}>
             <input id="calle" className={inputCls(errores.calle)} placeholder="Ej.: San Martín 245" autoComplete="street-address"
               value={p.calle} onChange={(e) => set("calle", e.target.value)} />
@@ -274,15 +353,45 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
             <textarea id="indicaciones" rows={3} className={inputCls()} placeholder="Ej.: dejar detrás del portón azul. La entrada está junto al almacén."
               value={p.indicaciones} onChange={(e) => set("indicaciones", e.target.value)} />
           </Campo>
+          <MarcarUbicacion
+            latitud={p.latitud}
+            longitud={p.longitud}
+            onChange={(lat, lng) => {
+              set("latitud", lat);
+              set("longitud", lng);
+            }}
+            error={errores.ubicacion}
+          />
+          {tiene("volquete") && (
+            <div>
+              <p className="mb-2 font-semibold">¿Dónde dejamos el volquete?</p>
+              <Opciones nombre="Dónde dejamos el volquete" valor={p.ubicacionVolquete} opciones={UBICACIONES}
+                onChange={(v) => set("ubicacionVolquete", v)} error={errores.ubicacionVolquete} />
+            </div>
+          )}
           <Aviso>Agregá referencias visibles, portones, entradas o cualquier detalle importante.</Aviso>
         </Seccion>
       )}
 
       {paso === "fecha" && (
-        <Seccion titulo="¿Qué día lo necesitás?" sub="Elegí cuándo querés recibirlo. EKONO te confirmará la disponibilidad." tituloRef={tituloRef}>
-          <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
-            <InputFecha value={p.fecha} onChange={(v) => set("fecha", v)} invalido={!!errores.fecha} />
-          </Campo>
+        <Seccion titulo="¿Cuándo lo necesitás?" sub="Elegí cuándo querés recibirlo. EKONO te confirmará la disponibilidad." tituloRef={tituloRef}>
+          <Opciones
+            nombre="Cuándo lo necesitás"
+            valor={p.loAntesPosible ? "ya" : "fecha"}
+            opciones={[
+              { id: "ya", titulo: "Lo antes posible", desc: "EKONO te confirma el día y horario más cercano." },
+              { id: "fecha", titulo: "Elegir una fecha" },
+            ]}
+            onChange={(v) => {
+              set("loAntesPosible", v === "ya");
+              if (v === "ya") set("fecha", "");
+            }}
+          />
+          {!p.loAntesPosible && (
+            <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
+              <InputFecha value={p.fecha} onChange={(v) => set("fecha", v)} invalido={!!errores.fecha} />
+            </Campo>
+          )}
           <Campo id="horario" etiqueta="¿En qué horario pueden recibirlo?">
             <select id="horario" className={inputCls()} value={p.horario} onChange={(e) => set("horario", e.target.value as Pedido["horario"])}>
               {HORARIOS.map((h) => (
@@ -298,7 +407,10 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
             <input id="whatsapp" type="tel" inputMode="tel" className={inputCls(errores.whatsapp)} placeholder="Con característica, ej. 3564 15-123456"
               autoComplete="tel-national" value={p.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
           </Campo>
-          <Aviso>Lo usamos para asociar tu pedido y avisarte cuando EKONO lo revise.</Aviso>
+          <Aviso>
+            Lo usamos para asociar tu pedido y avisarte cuando EKONO lo revise.
+            {recordados?.nombre && " Completamos tus datos con los del último pedido desde este celular."}
+          </Aviso>
         </Seccion>
       )}
 
@@ -365,8 +477,8 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
           </div>
           <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega y pago</h2>
           <dl className="divide-y divide-borde overflow-hidden rounded-xl border border-borde bg-white">
-            <Fila t="Dirección" v={`${p.calle}, ${p.esSanFrancisco ? "San Francisco" : p.localidad}${p.indicaciones ? ` — ${p.indicaciones}` : ""}`} irA={() => irA("direccion")} />
-            <Fila t="Entrega" v={`${fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
+            <Fila t="Dirección" v={`${p.calle}, ${p.esSanFrancisco ? "San Francisco" : p.localidad}${p.indicaciones ? ` — ${p.indicaciones}` : ""}${p.latitud != null ? " · ubicación marcada en el mapa" : ""}`} irA={() => irA("direccion")} />
+            <Fila t="Entrega" v={`${p.loAntesPosible ? "Lo antes posible" : fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
             <Fila t="Recibe" v={`${p.nombre} · ${p.whatsapp}`} irA={() => irA("fecha")} />
             <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
           </dl>
@@ -624,6 +736,56 @@ function InputFecha({ value, onChange, invalido }: { value: string; onChange: (v
   return (
     <input ref={ref} id="fecha" type="date" className={inputCls(invalido ? "x" : undefined)} value={value}
       aria-invalid={invalido} onChange={(e) => onChange(e.target.value)} />
+  );
+}
+
+/** Botón "Usar mi ubicación": guarda el punto exacto para que el chofer llegue directo. */
+function MarcarUbicacion({ latitud, longitud, onChange, error }: {
+  latitud: number | null; longitud: number | null; onChange: (lat: number | null, lng: number | null) => void; error?: string;
+}) {
+  const [buscando, setBuscando] = useState(false);
+  const [problema, setProblema] = useState("");
+  const marcada = latitud != null && longitud != null;
+
+  const buscar = () => {
+    if (!("geolocation" in navigator)) return setProblema("Tu celular no permite compartir la ubicación desde acá.");
+    setBuscando(true);
+    setProblema("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setBuscando(false);
+        onChange(Math.round(pos.coords.latitude * 1e6) / 1e6, Math.round(pos.coords.longitude * 1e6) / 1e6);
+      },
+      (e) => {
+        setBuscando(false);
+        setProblema(e.code === e.PERMISSION_DENIED ? "No diste permiso para usar la ubicación. Podés seguir sin marcarla." : "No pudimos obtener tu ubicación. Probá de nuevo o seguí sin marcarla.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  };
+
+  return (
+    <div>
+      {marcada ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-verde bg-sel px-4 py-3">
+          <span className="flex items-center gap-2 font-semibold text-verde">
+            <IconoUbicacion className="h-5 w-5" /> Ubicación marcada
+          </span>
+          <span className="flex gap-3 text-sm font-semibold">
+            <a href={`https://www.google.com/maps/search/?api=1&query=${latitud},${longitud}`} target="_blank" rel="noreferrer" className="text-verde">Ver</a>
+            <button type="button" onClick={() => onChange(null, null)} className="text-suave">Quitar</button>
+          </span>
+        </div>
+      ) : (
+        <button type="button" onClick={buscar} disabled={buscando}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-borde bg-white px-4 py-3 font-semibold text-verde hover:border-verde/50 disabled:opacity-60">
+          <IconoUbicacion className="h-5 w-5" />
+          {buscando ? "Buscando tu ubicación…" : "Usar mi ubicación (opcional)"}
+        </button>
+      )}
+      <p className="mt-1.5 text-sm text-suave">Si estás en el lugar de la entrega, marcala: el chofer llega directo.</p>
+      {(problema || error) && <p role="alert" className="mt-1 text-sm text-error">{problema || error}</p>}
+    </div>
   );
 }
 

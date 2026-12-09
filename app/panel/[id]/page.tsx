@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { estadoInfo, fechaCorta, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { urlPedidoCliente } from "@/lib/url";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
 
 export default function PedidoPage({ params }: PageProps<"/panel/[id]">) {
@@ -55,6 +56,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const historial = [...(p.cambios_estado_pedido as { estado_anterior: string | null; estado_nuevo: string; motivo: string | null; creado_en: string }[])]
     .sort((a, b) => b.creado_en.localeCompare(a.creado_en));
 
+  // Enlace temporal (10 minutos) para ver el comprobante: el bucket es privado.
+  const { data: comprobante } = p.comprobante_path
+    ? await db.storage.from("comprobantes").createSignedUrl(p.comprobante_path, 600)
+    : { data: null };
+
   const info = estadoInfo(p.estado);
   const fila = "flex justify-between gap-4 py-2";
 
@@ -92,21 +98,43 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           <section className="rounded-xl border border-borde bg-white p-4">
             <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega</h2>
             <dl className="mt-1 divide-y divide-borde text-[0.95rem]">
-              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</dd></div>
+              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{p.lo_antes_posible && <span className="mr-1.5 rounded bg-red-100 px-1.5 text-xs font-bold text-red-900">LO ANTES POSIBLE</span>}{p.lo_antes_posible ? `pedido el ${fechaCorta(p.fecha_solicitada)}` : fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</dd></div>
               <div className={fila}><dt className="text-suave">Dirección</dt><dd className="text-right">{p.direccion}, {p.localidad ?? "San Francisco"}{!p.es_en_san_francisco && <span className="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">fuera de SF</span>}</dd></div>
+              {p.ubicacion_volquete && <div className={fila}><dt className="text-suave">Volquete</dt><dd className="text-right font-semibold">{p.ubicacion_volquete === "calle" ? "En la calle" : "Adentro del terreno"}</dd></div>}
               {p.indicaciones && <div className={fila}><dt className="text-suave">Indicaciones</dt><dd className="text-right">{p.indicaciones}</dd></div>}
               <div className={fila}><dt className="text-suave">Recibe</dt><dd className="text-right">{p.nombre_recibe}</dd></div>
               <div className={fila}><dt className="text-suave">WhatsApp</dt><dd className="text-right">{p.whatsapp}</dd></div>
               <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
             </dl>
             <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.direccion}, ${p.localidad ?? "San Francisco"}, Córdoba`)}`}
+              href={`https://www.google.com/maps/search/?api=1&query=${p.latitud != null && p.longitud != null ? `${p.latitud},${p.longitud}` : encodeURIComponent(`${p.direccion}, ${p.localidad ?? "San Francisco"}, Córdoba`)}`}
               target="_blank" rel="noreferrer"
               className="mt-2 inline-block text-sm font-semibold text-verde"
             >
-              Ver en el mapa →
+              {p.latitud != null ? "Ver el punto que marcó el cliente →" : "Ver en el mapa →"}
             </a>
           </section>
+
+          {p.forma_pago === "transferencia" && (
+            <section className={`rounded-xl border p-4 ${comprobante ? "border-verde bg-white" : "border-borde bg-white"}`}>
+              <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Comprobante de transferencia</h2>
+              {comprobante ? (
+                <>
+                  <p className="mt-1 text-[0.95rem]">
+                    Subido el{" "}
+                    {new Date(p.comprobante_subido_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
+                  </p>
+                  <a href={comprobante.signedUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-verde">
+                    Ver comprobante →
+                  </a>
+                </>
+              ) : (
+                <p className="mt-1 text-[0.95rem] text-suave">
+                  {p.estado === "aprobado_pago_anticipado" ? "El cliente todavía no subió el comprobante." : "Se pide al aprobar el pedido."}
+                </p>
+              )}
+            </section>
+          )}
 
           {historial.length > 0 && (
             <section className="rounded-xl border border-borde bg-white p-4">
@@ -136,6 +164,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             total: p.total_estimado == null ? null : Number(p.total_estimado),
             aConfirmar: p.tiene_a_confirmar,
             ccHabilitada: !!empresa?.cuenta_corriente_habilitada,
+            comprobante: !!p.comprobante_path,
+            urlCliente: urlPedidoCliente(p.codigo_publico),
           }}
           items={items}
         />

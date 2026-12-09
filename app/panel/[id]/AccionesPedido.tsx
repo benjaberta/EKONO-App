@@ -27,6 +27,8 @@ type PedidoPanel = {
   total: number | null;
   aConfirmar: boolean;
   ccHabilitada: boolean;
+  comprobante: boolean;
+  urlCliente: string; // página donde el cliente ve el pedido y sube el comprobante
 };
 
 /** Número argentino del cliente → formato de wa.me (549 + característica + número). */
@@ -42,9 +44,9 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
   const fecha = fechaCorta(p.fecha);
   switch (p.estado as Estado) {
     case "aprobado_pago_anticipado":
-      return `${hola}! Tu pedido ${p.codigo} de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, te pasamos los datos para transferir y nos enviás el comprobante.`;
+      return `${hola}! Tu pedido ${p.codigo} de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, transferí el total y subí el comprobante acá: ${p.urlCliente}`;
     case "entrega_confirmada":
-      return `${hola}! Tu pedido ${p.codigo} de EKONO está confirmado para el ${fecha}. Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}).`;
+      return `${hola}! Tu pedido ${p.codigo} de EKONO está confirmado para el ${fecha}. Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}). Podés seguirlo acá: ${p.urlCliente}`;
     case "entregado":
       return `${hola}! Gracias por elegir EKONO. Cuando necesites el retiro o un nuevo servicio, escribinos por acá.`;
     case "rechazado":
@@ -144,6 +146,11 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
               {pedido.formaPago === "transferencia" ? "Aprobar · pedir transferencia" : "Aprobar y confirmar entrega"}
             </button>
           </>
+        )}
+        {pedido.estado === "aprobado_pago_anticipado" && (
+          <p className={`rounded-lg px-3 py-2 text-sm ${pedido.comprobante ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+            {pedido.comprobante ? "El cliente subió el comprobante. Revisá que el pago haya entrado." : "Esperando el comprobante del cliente."}
+          </p>
         )}
         {pedido.estado === "aprobado_pago_anticipado" && (
           <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "entrega_confirmada"), "Pago registrado. Entrega confirmada.")} className={`${btn} bg-verde text-white`}>
