@@ -90,7 +90,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         <ul className="mt-2 divide-y divide-borde">
           {items.map((i, n) => (
             <li key={n} className="py-2">
-              <p className="font-semibold">{cantidadItem(i.servicio, i.cantidad)}{NOMBRE_ITEM[i.servicio] ?? i.servicio}</p>
+              <p className="font-semibold">{cantidadItem(i.cantidad)}{NOMBRE_ITEM[i.servicio] ?? i.servicio}</p>
               <p className="text-sm text-suave">{i.descripcion}</p>
             </li>
           ))}

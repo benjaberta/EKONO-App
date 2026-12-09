@@ -26,7 +26,6 @@ import {
   UBICACIONES,
   PROHIBIDOS,
   TRABAJOS_SUELO,
-  ACCESOS,
   MAX_M2,
 } from "@/lib/pedido";
 
@@ -309,39 +308,23 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
           {tiene("movimiento") && (
             <Bloque titulo="Movimiento de suelo" mostrar={p.servicios.length > 1}>
               <h2 className={p.servicios.length > 1 ? "font-semibold" : "sr-only"}>¿Qué trabajo necesitás?</h2>
-              <Opciones nombre="Tipo de trabajo" valor={p.sueloTrabajo} opciones={TRABAJOS_SUELO}
+              <Opciones nombre="Tipo de trabajo" valor={p.sueloTrabajo} opciones={TRABAJOS_SUELO} compacto
                 onChange={(v) => set("sueloTrabajo", v)} error={errores.sueloTrabajo} />
-              {p.sueloTrabajo === "otro" && (
-                <Campo id="sueloOtro" etiqueta="¿Qué trabajo necesitás?" error={errores.sueloOtro}>
-                  <input id="sueloOtro" className={inputCls(errores.sueloOtro)} placeholder="Ej.: abrir un camino, bajar un desnivel" maxLength={200}
-                    value={p.sueloOtro} aria-invalid={!!errores.sueloOtro} onChange={(e) => set("sueloOtro", e.target.value)} />
-                </Campo>
-              )}
-              <Campo id="sueloM2" etiqueta="Superficie aproximada (m²)" error={errores.sueloM2}>
+              <Campo id="sueloM2" etiqueta="Superficie aproximada (opcional)" error={errores.sueloM2}>
                 <div className="relative">
                   <input id="sueloM2" type="number" inputMode="numeric" min={1} max={MAX_M2} step={1} className={`${inputCls(errores.sueloM2)} pr-14`}
                     placeholder="Ej.: 300" value={p.sueloM2 ?? ""} aria-invalid={!!errores.sueloM2}
                     onChange={(e) => set("sueloM2", e.target.value === "" ? null : Math.round(Number(e.target.value)))} />
                   <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-suave">m²</span>
                 </div>
-                <p className="mt-1.5 text-sm text-suave">Largo × ancho del terreno. Un lote típico de 10 × 30 m son 300 m².</p>
               </Campo>
-              <div>
-                <p className="mb-2 font-semibold">¿Pueden entrar las máquinas?</p>
-                <Opciones nombre="Acceso para máquinas" valor={p.sueloAcceso} opciones={ACCESOS}
-                  onChange={(v) => set("sueloAcceso", v)} error={errores.sueloAcceso} />
-              </div>
-              <div>
-                <p className="mb-2 font-semibold">¿Hay que llevarse la tierra que sobre?</p>
-                <Opciones nombre="Retirar la tierra que sobre" valor={p.sueloRetirarTierra ? "si" : "no"}
-                  opciones={[{ id: "si", titulo: "Sí, llévensela" }, { id: "no", titulo: "No, queda en el terreno" }]}
-                  onChange={(v) => set("sueloRetirarTierra", v === "si")} />
-              </div>
-              <Campo id="sueloDetalle" etiqueta="Contanos más del trabajo (opcional)">
-                <textarea id="sueloDetalle" rows={3} maxLength={1000} className={inputCls()} placeholder="Ej.: hay que bajar 40 cm el patio de atrás y sacar dos raíces grandes."
+              <Campo id="sueloDetalle" etiqueta="Comentario (opcional)">
+                <input id="sueloDetalle" maxLength={500} className={inputCls()} placeholder="Ej.: bajar el patio y sacar dos raíces"
                   value={p.sueloDetalle} onChange={(e) => set("sueloDetalle", e.target.value)} />
               </Campo>
-              <Aviso>EKONO coordina el trabajo con su equipo de máquinas y te pasa el presupuesto. Si hace falta, primero visitamos el terreno.</Aviso>
+              <Aviso>
+                <strong>Te llamamos para coordinar.</strong> Con estos datos EKONO te contacta al número que dejes, charlan los detalles del trabajo y te pasa el presupuesto.
+              </Aviso>
             </Bloque>
           )}
           {tiene("obrador") && (
@@ -641,17 +624,18 @@ function Seccion({ titulo, sub, children, tituloRef }: { titulo: string; sub: st
 }
 
 function Opciones<T extends string>({
-  nombre, valor, opciones, onChange, error,
+  nombre, valor, opciones, onChange, error, compacto = false,
 }: {
   nombre: string;
   valor: T | null;
   opciones: { id: T; titulo: string; desc?: string }[];
   onChange: (v: T) => void;
   error?: string;
+  compacto?: boolean; // botones chicos en dos columnas, para listas de opciones cortas
 }) {
   return (
     <div>
-      <div role="radiogroup" aria-label={nombre} className="space-y-3">
+      <div role="radiogroup" aria-label={nombre} className={compacto ? "grid grid-cols-2 gap-2" : "space-y-3"}>
         {opciones.map((o) => {
           const activo = valor === o.id;
           return (
@@ -661,11 +645,11 @@ function Opciones<T extends string>({
               role="radio"
               aria-checked={activo}
               onClick={() => onChange(o.id)}
-              className={`block w-full rounded-2xl border px-5 py-4 text-left transition ${
+              className={`block w-full border text-left transition ${compacto ? "rounded-xl px-3 py-3" : "rounded-2xl px-5 py-4"} ${
                 activo ? "border-verde bg-sel ring-1 ring-verde" : "border-borde bg-white hover:border-verde/40"
               }`}
             >
-              <span className="block text-lg font-semibold">{o.titulo}</span>
+              <span className={`block font-semibold ${compacto ? "text-[0.95rem] leading-snug" : "text-lg"}`}>{o.titulo}</span>
               {o.desc && <span className="mt-1 block text-[0.95rem] text-suave">{o.desc}</span>}
             </button>
           );
