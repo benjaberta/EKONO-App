@@ -2,7 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE, textoTrabajoSuelo, nombreAcceso } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
@@ -38,6 +38,19 @@ function armarItems(p: Pedido): Item[] {
           meses: p.banosMeses,
           es_evento: p.esEvento,
         };
+      case "movimiento":
+        return {
+          servicio: "movimiento_suelo",
+          descripcion: [
+            `Movimiento de suelo — ${textoTrabajoSuelo(p).slice(0, 200)}`,
+            nombreAcceso(p.sueloAcceso),
+            p.sueloRetirarTierra ? "Retirar la tierra que sobre" : "La tierra queda en el terreno",
+            p.sueloDetalle.trim().slice(0, 1000),
+          ].filter(Boolean).join(" · "),
+          cantidad: p.sueloM2 ?? 1, // m² aproximados
+          meses: null,
+          es_evento: false,
+        };
       case "tierra":
         return { servicio: `tierra_${p.tierraTipo}`, descripcion: `${nombreTierra(p.tierraTipo)} — ${p.tierraCantidad * M3_POR_VOLQUETE} m³`, cantidad: p.tierraCantidad, meses: null, es_evento: false };
     }
@@ -55,6 +68,12 @@ export async function crearPedido(p: Pedido): Promise<ResultadoPedido> {
   if (!items.length) return { ok: false, error: "Elegí un servicio." };
 
   const empresa = p.tipoCliente === "empresa";
+  // "Lo antes posible": la fecha la pone el servidor (hoy en Argentina), no el navegador.
+  const fecha = p.loAntesPosible
+    ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
+    : p.fecha;
+  const hayPunto = p.latitud != null && p.longitud != null;
+  const volquete = p.servicios.includes("volquete");
 
   try {
     const db = supabaseAdmin();
@@ -74,13 +93,18 @@ export async function crearPedido(p: Pedido): Promise<ResultadoPedido> {
           indicaciones: p.indicaciones.trim().slice(0, 1000) || null,
           es_en_san_francisco: p.esSanFrancisco,
           localidad: p.esSanFrancisco ? "San Francisco" : p.localidad.trim().slice(0, 120),
-          fecha_solicitada: p.fecha,
+          fecha_solicitada: fecha,
+          lo_antes_posible: p.loAntesPosible,
+          ubicacion_volquete: volquete ? p.ubicacionVolquete : null,
+          latitud: hayPunto ? p.latitud : null,
+          longitud: hayPunto ? p.longitud : null,
           horario: p.horario,
           nombre_recibe: p.nombre.trim().slice(0, 120),
           whatsapp: soloDigitos(p.whatsapp),
           forma_pago: p.pago,
           tiene_tierra: p.servicios.includes("tierra"),
-          tiene_a_confirmar: p.servicios.includes("volquete") && p.carga === "otro",
+          // Carga "otro" o movimiento de suelo: EKONO tiene que consultar antes de presupuestar.
+          tiene_a_confirmar: (p.servicios.includes("volquete") && p.carga === "otro") || p.servicios.includes("movimiento"),
         })
         .select("id")
         .single();
@@ -99,7 +123,7 @@ export async function crearPedido(p: Pedido): Promise<ResultadoPedido> {
     }
 
     // Aviso por email a EKONO. Si falla, el pedido igual queda guardado.
-    const [y, m, d] = p.fecha.split("-").map(Number);
+    const [y, m, d] = fecha.split("-").map(Number);
     await avisarPedidoNuevo({
       id: pedidoId,
       codigo,
@@ -110,7 +134,10 @@ export async function crearPedido(p: Pedido): Promise<ResultadoPedido> {
       cuit: empresa ? soloDigitos(p.cuit) : undefined,
       direccion: `${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}`,
       indicaciones: p.indicaciones.trim() || undefined,
-      fecha: new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }),
+      fecha: p.loAntesPosible
+        ? "Lo antes posible"
+        : new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }),
+      mapa: hayPunto ? `https://www.google.com/maps/search/?api=1&query=${p.latitud},${p.longitud}` : undefined,
       horario: nombreHorario(p.horario).toLowerCase(),
       recibe: p.nombre.trim(),
       whatsapp: p.whatsapp.trim(),

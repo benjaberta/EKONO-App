@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { cantidadItem, ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
 import { salir } from "./actions";
 
 export default function PanelPage({ searchParams }: PageProps<"/panel">) {
@@ -24,6 +24,8 @@ type Fila = {
   fecha_solicitada: string;
   total_estimado: number | null;
   creado_en: string;
+  comprobante_subido_en: string | null;
+  lo_antes_posible: boolean;
   pedido_items: { servicio: string; cantidad: number }[];
 };
 
@@ -36,7 +38,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const [{ data, error }, conteos] = await Promise.all([
     db
       .from("pedidos")
-      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, pedido_items(servicio, cantidad)")
+      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, pedido_items(servicio, cantidad)")
       .eq("estado", filtro)
       .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : "creado_en", { ascending: filtro === "entrega_confirmada" })
       .limit(200),
@@ -94,10 +96,15 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
-                <span className="text-sm text-suave">Entrega {fechaCorta(p.fecha_solicitada)}</span>
+                <span className="flex items-center gap-2 text-sm text-suave">
+                  {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && (
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Comprobante ✓</span>
+                  )}
+                  {p.lo_antes_posible ? <span className="font-semibold text-red-800">Lo antes posible</span> : <>Entrega {fechaCorta(p.fecha_solicitada)}</>}
+                </span>
               </div>
               <p className="mt-1 font-semibold">
-                {p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
+                {p.pedido_items.map((i) => `${cantidadItem(i.servicio, i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
               </p>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
                 <span>
