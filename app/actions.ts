@@ -2,7 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE, textoTrabajoSuelo, nombreAcceso } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
@@ -37,6 +37,19 @@ function armarItems(p: Pedido): Item[] {
           cantidad: p.banosCantidad,
           meses: p.banosMeses,
           es_evento: p.esEvento,
+        };
+      case "movimiento":
+        return {
+          servicio: "movimiento_suelo",
+          descripcion: [
+            `Movimiento de suelo — ${textoTrabajoSuelo(p).slice(0, 200)}`,
+            nombreAcceso(p.sueloAcceso),
+            p.sueloRetirarTierra ? "Retirar la tierra que sobre" : "La tierra queda en el terreno",
+            p.sueloDetalle.trim().slice(0, 1000),
+          ].filter(Boolean).join(" · "),
+          cantidad: p.sueloM2 ?? 1, // m² aproximados
+          meses: null,
+          es_evento: false,
         };
       case "tierra":
         return { servicio: `tierra_${p.tierraTipo}`, descripcion: `${nombreTierra(p.tierraTipo)} — ${p.tierraCantidad * M3_POR_VOLQUETE} m³`, cantidad: p.tierraCantidad, meses: null, es_evento: false };
@@ -90,7 +103,8 @@ export async function crearPedido(p: Pedido): Promise<ResultadoPedido> {
           whatsapp: soloDigitos(p.whatsapp),
           forma_pago: p.pago,
           tiene_tierra: p.servicios.includes("tierra"),
-          tiene_a_confirmar: p.servicios.includes("volquete") && p.carga === "otro",
+          // Carga "otro" o movimiento de suelo: EKONO tiene que consultar antes de presupuestar.
+          tiene_a_confirmar: (p.servicios.includes("volquete") && p.carga === "otro") || p.servicios.includes("movimiento"),
         })
         .select("id")
         .single();

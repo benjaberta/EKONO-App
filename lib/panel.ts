@@ -25,7 +25,15 @@ export const NOMBRE_ITEM: Record<string, string> = {
   tierra_colorada: "Tierra colorada",
   tierra_mezcla: "Tierra mezcla",
   bano: "Baño químico",
+  movimiento_suelo: "Movimiento de suelo",
 };
+
+/** Ítems que se cobran por m² (la cantidad son metros cuadrados, no unidades). */
+export const POR_M2 = new Set(["movimiento_suelo"]);
+
+/** "2× Volquete" o "300 m² Movimiento de suelo". */
+export const cantidadItem = (servicio: string, cantidad: number) =>
+  POR_M2.has(servicio) ? `${cantidad.toLocaleString("es-AR")} m² · ` : cantidad > 1 ? `${cantidad}× ` : "";
 
 export const NOMBRE_PAGO: Record<string, string> = {
   efectivo: "Efectivo",

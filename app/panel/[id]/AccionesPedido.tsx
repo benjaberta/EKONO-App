@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { cambiarEstado, guardarPrecios } from "../actions";
-import { type Estado, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
+import { type Estado, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, POR_M2, pesos } from "@/lib/panel";
 
 export type ItemPanel = {
   id: string;
@@ -95,19 +95,22 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
     <aside className="space-y-4">
       <section className="rounded-xl border border-borde bg-white p-4">
         <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Detalle y precio</h2>
-        {pedido.aConfirmar && (
-          <p className="mt-2 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">El cliente eligió «Otro» como carga: consultale qué va a tirar.</p>
+        {items.some((i) => i.servicio === "volquete" && i.descripcion.includes("Otro:")) && (
+          <p className="mt-2 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">El cliente eligió «Otro» como carga: revisá qué va a tirar.</p>
+        )}
+        {items.some((i) => i.servicio === "movimiento_suelo") && (
+          <p className="mt-2 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">Movimiento de suelo: coordiná con el contratista y, si hace falta, una visita al terreno antes de pasar el precio.</p>
         )}
         <ul className="mt-3 space-y-4">
           {items.map((i) => (
             <li key={i.id}>
               <p className="font-semibold">
-                {i.cantidad}× {NOMBRE_ITEM[i.servicio] ?? i.servicio}
+                {POR_M2.has(i.servicio) ? `${i.cantidad.toLocaleString("es-AR")} m² · ` : `${i.cantidad}× `}{NOMBRE_ITEM[i.servicio] ?? i.servicio}
                 {i.meses ? ` · ${i.meses} mes${i.meses > 1 ? "es" : ""}` : ""}
               </p>
               <p className="text-sm text-suave">{i.descripcion}</p>
               <label className="mt-2 flex items-center gap-2">
-                <span className="text-sm text-suave">Precio unitario $</span>
+                <span className="shrink-0 text-sm text-suave">{POR_M2.has(i.servicio) ? "Precio por m² $" : "Precio unitario $"}</span>
                 <input
                   inputMode="decimal"
                   disabled={!editable}

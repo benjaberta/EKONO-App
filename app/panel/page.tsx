@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { cantidadItem, ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
 import { salir } from "./actions";
 
 export default function PanelPage({ searchParams }: PageProps<"/panel">) {
@@ -104,7 +104,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                 </span>
               </div>
               <p className="mt-1 font-semibold">
-                {p.pedido_items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
+                {p.pedido_items.map((i) => `${cantidadItem(i.servicio, i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
               </p>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
                 <span>

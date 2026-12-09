@@ -25,6 +25,9 @@ import {
   MAX_MESES,
   UBICACIONES,
   PROHIBIDOS,
+  TRABAJOS_SUELO,
+  ACCESOS,
+  MAX_M2,
 } from "@/lib/pedido";
 
 type Props = { tel: string; wapp: string; pie?: React.ReactNode };
@@ -250,7 +253,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
 
       {paso === "detalle" && (
         <Seccion
-          titulo={p.servicios.length > 1 ? "Contanos un poco más" : tiene("volquete") ? "¿Qué vas a cargar?" : tiene("tierra") ? "¿Qué tierra necesitás?" : tiene("bano") ? "¿Cuántos baños necesitás?" : "¿Por cuánto tiempo lo necesitás?"}
+          titulo={p.servicios.length > 1 ? "Contanos un poco más" : tiene("volquete") ? "¿Qué vas a cargar?" : tiene("tierra") ? "¿Qué tierra necesitás?" : tiene("bano") ? "¿Cuántos baños necesitás?" : tiene("movimiento") ? "¿Qué trabajo necesitás?" : "¿Por cuánto tiempo lo necesitás?"}
           sub="Completá el detalle de lo que elegiste. EKONO te confirma plazo y condiciones."
           tituloRef={tituloRef}
         >
@@ -303,6 +306,44 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
               </Aviso>
             </Bloque>
           )}
+          {tiene("movimiento") && (
+            <Bloque titulo="Movimiento de suelo" mostrar={p.servicios.length > 1}>
+              <h2 className={p.servicios.length > 1 ? "font-semibold" : "sr-only"}>¿Qué trabajo necesitás?</h2>
+              <Opciones nombre="Tipo de trabajo" valor={p.sueloTrabajo} opciones={TRABAJOS_SUELO}
+                onChange={(v) => set("sueloTrabajo", v)} error={errores.sueloTrabajo} />
+              {p.sueloTrabajo === "otro" && (
+                <Campo id="sueloOtro" etiqueta="¿Qué trabajo necesitás?" error={errores.sueloOtro}>
+                  <input id="sueloOtro" className={inputCls(errores.sueloOtro)} placeholder="Ej.: abrir un camino, bajar un desnivel" maxLength={200}
+                    value={p.sueloOtro} aria-invalid={!!errores.sueloOtro} onChange={(e) => set("sueloOtro", e.target.value)} />
+                </Campo>
+              )}
+              <Campo id="sueloM2" etiqueta="Superficie aproximada (m²)" error={errores.sueloM2}>
+                <div className="relative">
+                  <input id="sueloM2" type="number" inputMode="numeric" min={1} max={MAX_M2} step={1} className={`${inputCls(errores.sueloM2)} pr-14`}
+                    placeholder="Ej.: 300" value={p.sueloM2 ?? ""} aria-invalid={!!errores.sueloM2}
+                    onChange={(e) => set("sueloM2", e.target.value === "" ? null : Math.round(Number(e.target.value)))} />
+                  <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-suave">m²</span>
+                </div>
+                <p className="mt-1.5 text-sm text-suave">Largo × ancho del terreno. Un lote típico de 10 × 30 m son 300 m².</p>
+              </Campo>
+              <div>
+                <p className="mb-2 font-semibold">¿Pueden entrar las máquinas?</p>
+                <Opciones nombre="Acceso para máquinas" valor={p.sueloAcceso} opciones={ACCESOS}
+                  onChange={(v) => set("sueloAcceso", v)} error={errores.sueloAcceso} />
+              </div>
+              <div>
+                <p className="mb-2 font-semibold">¿Hay que llevarse la tierra que sobre?</p>
+                <Opciones nombre="Retirar la tierra que sobre" valor={p.sueloRetirarTierra ? "si" : "no"}
+                  opciones={[{ id: "si", titulo: "Sí, llévensela" }, { id: "no", titulo: "No, queda en el terreno" }]}
+                  onChange={(v) => set("sueloRetirarTierra", v === "si")} />
+              </div>
+              <Campo id="sueloDetalle" etiqueta="Contanos más del trabajo (opcional)">
+                <textarea id="sueloDetalle" rows={3} maxLength={1000} className={inputCls()} placeholder="Ej.: hay que bajar 40 cm el patio de atrás y sacar dos raíces grandes."
+                  value={p.sueloDetalle} onChange={(e) => set("sueloDetalle", e.target.value)} />
+              </Campo>
+              <Aviso>EKONO coordina el trabajo con su equipo de máquinas y te pasa el presupuesto. Si hace falta, primero visitamos el terreno.</Aviso>
+            </Bloque>
+          )}
           {tiene("obrador") && (
             <Bloque titulo="Obrador" mostrar={p.servicios.length > 1}>
               <Cantidad etiqueta="¿Por cuántos meses?" valor={p.obradorMeses} max={MAX_MESES} unidad={(n) => (n === 1 ? "mes" : "meses")}
@@ -314,7 +355,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
       )}
 
       {paso === "direccion" && (
-        <Seccion titulo="¿Dónde lo dejamos?" sub="La dirección y las indicaciones nos ayudan a llegar sin vueltas." tituloRef={tituloRef}>
+        <Seccion titulo={p.servicios.every((s) => s === "movimiento") ? "¿Dónde es el trabajo?" : "¿Dónde lo dejamos?"} sub="La dirección y las indicaciones nos ayudan a llegar sin vueltas." tituloRef={tituloRef}>
           <Opciones
             nombre="zona"
             valor={p.esSanFrancisco ? "sf" : "otra"}

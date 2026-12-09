@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import Logo from "@/components/Logo";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
-import { fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
+import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
 import SubirComprobante from "./SubirComprobante";
 
@@ -90,7 +90,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         <ul className="mt-2 divide-y divide-borde">
           {items.map((i, n) => (
             <li key={n} className="py-2">
-              <p className="font-semibold">{i.cantidad > 1 ? `${i.cantidad}× ` : ""}{NOMBRE_ITEM[i.servicio] ?? i.servicio}</p>
+              <p className="font-semibold">{cantidadItem(i.servicio, i.cantidad)}{NOMBRE_ITEM[i.servicio] ?? i.servicio}</p>
               <p className="text-sm text-suave">{i.descripcion}</p>
             </li>
           ))}
