@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Montserrat } from "next/font/google";
 import RegistrarSW from "@/components/RegistrarSW";
+import { urlBase } from "@/lib/url";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -8,8 +9,18 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const display = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["700", "800", "900"], style: ["normal", "italic"] });
 
 export const metadata: Metadata = {
-  title: "EKONO — Pedí tu volquete",
-  description: "Pedí volquetes, tierra, obradores y baños químicos desde el celular.",
+  metadataBase: new URL(urlBase()),
+  title: "EKONO — Pedí tu servicio",
+  description: "Soluciones integrales para la construcción en San Francisco: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
+  // Lo que se ve al compartir el enlace por WhatsApp, redes, etc.
+  openGraph: {
+    type: "website",
+    locale: "es_AR",
+    siteName: "EKONO",
+    url: "/",
+    title: "EKONO — Pedí tu servicio",
+    description: "Soluciones integrales para la construcción en San Francisco: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
+  },
   applicationName: "EKONO",
   appleWebApp: { capable: true, title: "EKONO", statusBarStyle: "default" },
   formatDetection: { telephone: false },
