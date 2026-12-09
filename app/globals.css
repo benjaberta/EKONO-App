@@ -4,7 +4,8 @@
 @theme inline {
   --color-verde: #14934b;      /* verde marca (EKONO del presupuesto) */
   --color-verde-osc: #0f7a3d;
-  --color-verde-noche: #0c2f1d; /* fondo escritorio */
+  --color-verde-noche: #1b1919; /* fondo escritorio: negro cálido, como la foto de perfil */
+  --color-verde-vivo: #12a150;  /* verde del logo sobre fondo negro */
   --color-lima: #b8dc8a;       /* línea lima del pie del presupuesto */
   --color-crema: #ffffff;
   --color-borde: #d5e2d6;

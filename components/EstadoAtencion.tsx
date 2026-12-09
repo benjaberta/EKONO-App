@@ -16,7 +16,7 @@ export default function EstadoAtencion({ oscuro = false }: { oscuro?: boolean })
     <span
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
         abierto ? "bg-verde/15 text-verde" : oscuro ? "bg-white/10 text-white/80" : "bg-black/5 text-suave"
-      } ${abierto && oscuro ? "text-lima" : ""}`}
+      } ${abierto && oscuro ? "text-verde-vivo" : ""}`}
     >
       <span className={`h-2 w-2 rounded-full ${abierto ? "bg-verde" : "bg-current opacity-50"}`} aria-hidden />
       {abierto ? "Atendiendo ahora" : "Fuera de horario"}
