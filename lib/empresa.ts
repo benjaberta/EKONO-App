@@ -34,13 +34,6 @@ export function formatoCelular(n: string) {
  * Enlace de WhatsApp. Los celulares argentinos en WhatsApp llevan 549 adelante;
  * sin el 9 el chat no abre, por eso se agrega siempre.
  */
-/** Teléfono fijo en el mismo estilo que el celular, pero sin el 9 (solo va en celulares):
- *  "+543564420422" → "+54 3564 42-0422". Así se puede copiar y marcar tal cual. */
-export function formatoFijo(n: string) {
-  const d = nacional(n);
-  return d.length === 10 ? `+54 ${d.slice(0, 4)} ${d.slice(4, 6)}-${d.slice(6)}` : n;
-}
-
 export function enlaceWhatsapp(n: string, texto?: string) {
   const d = nacional(n);
   const numero = d.length === 10 ? `549${d}` : n.replace(/\D/g, "");

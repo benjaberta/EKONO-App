@@ -1,4 +1,4 @@
-import { EMPRESA, enlaceWhatsapp, formatoCelular, formatoFijo } from "@/lib/empresa";
+import { EMPRESA, enlaceWhatsapp, formatoCelular } from "@/lib/empresa";
 import EstadoAtencion from "@/components/EstadoAtencion";
 import { IconoMail, IconoReloj, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 
@@ -12,7 +12,7 @@ export default function Contactos({ tel, wapp, oscuro = false }: Props) {
 
   const filas = [
     wapp && { icono: <IconoWhatsapp />, titulo: "WhatsApp", valor: formatoCelular(wapp), href: enlaceWhatsapp(wapp), externo: true },
-    tel && { icono: <IconoTelefono />, titulo: "Teléfono", valor: formatoFijo(tel), href: `tel:${tel}` },
+    tel && { icono: <IconoTelefono />, titulo: "Teléfono", valor: formatoCelular(tel), href: `tel:${tel}` },
     { icono: <IconoMail />, titulo: "Email", valor: EMPRESA.email, href: `mailto:${EMPRESA.email}` },
     { icono: <IconoUbicacion />, titulo: "Dirección", valor: EMPRESA.direccion, href: EMPRESA.mapsUrl, externo: true },
     {
