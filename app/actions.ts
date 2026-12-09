@@ -2,7 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE, textoTrabajoSuelo, nombreAcceso } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
@@ -42,12 +42,11 @@ function armarItems(p: Pedido): Item[] {
         return {
           servicio: "movimiento_suelo",
           descripcion: [
-            `Movimiento de suelo — ${textoTrabajoSuelo(p).slice(0, 200)}`,
-            nombreAcceso(p.sueloAcceso),
-            p.sueloRetirarTierra ? "Retirar la tierra que sobre" : "La tierra queda en el terreno",
-            p.sueloDetalle.trim().slice(0, 1000),
+            `Movimiento de suelo — ${nombreTrabajoSuelo(p.sueloTrabajo)}`,
+            p.sueloM2 ? `${p.sueloM2} m² aprox.` : "superficie a confirmar",
+            p.sueloDetalle.trim().slice(0, 500),
           ].filter(Boolean).join(" · "),
-          cantidad: p.sueloM2 ?? 1, // m² aproximados
+          cantidad: 1, // se presupuesta el trabajo completo, después de hablar con el cliente
           meses: null,
           es_evento: false,
         };

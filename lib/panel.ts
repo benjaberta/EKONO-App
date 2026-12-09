@@ -28,12 +28,11 @@ export const NOMBRE_ITEM: Record<string, string> = {
   movimiento_suelo: "Movimiento de suelo",
 };
 
-/** Ítems que se cobran por m² (la cantidad son metros cuadrados, no unidades). */
-export const POR_M2 = new Set(["movimiento_suelo"]);
+/** Ítems que se presupuestan como un trabajo completo (precio total, no por unidad). */
+export const PRECIO_TOTAL = new Set(["movimiento_suelo"]);
 
-/** "2× Volquete" o "300 m² Movimiento de suelo". */
-export const cantidadItem = (servicio: string, cantidad: number) =>
-  POR_M2.has(servicio) ? `${cantidad.toLocaleString("es-AR")} m² · ` : cantidad > 1 ? `${cantidad}× ` : "";
+/** "2× " delante del nombre cuando hay más de uno. */
+export const cantidadItem = (cantidad: number) => (cantidad > 1 ? `${cantidad}× ` : "");
 
 export const NOMBRE_PAGO: Record<string, string> = {
   efectivo: "Efectivo",

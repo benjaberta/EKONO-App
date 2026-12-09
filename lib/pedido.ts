@@ -4,7 +4,6 @@ export type Servicio = "volquete" | "obrador" | "bano" | "tierra" | "movimiento"
 export type Carga = "basura" | "poda" | "tierra" | "escombro" | "otro";
 export type TipoTierra = "negra" | "colorada" | "mezcla";
 export type TrabajoSuelo = "nivelacion" | "excavacion" | "limpieza" | "relleno" | "otro";
-export type AccesoMaquinas = "si" | "dificil" | "no_se";
 export type UbicacionVolquete = "calle" | "terreno";
 export type Horario = "todo" | "manana" | "tarde";
 export type TipoCliente = "particular" | "empresa";
@@ -20,12 +19,10 @@ export type Pedido = {
   banosMeses: number; // baño químico: meses de alquiler
   obradorMeses: number; // obrador: meses de alquiler
   esEvento: boolean; // baño químico
-  sueloTrabajo: TrabajoSuelo | null; // movimiento de suelo
-  sueloOtro: string; // movimiento de suelo: qué trabajo, si eligió "otro"
-  sueloM2: number | null; // movimiento de suelo: superficie aproximada
-  sueloAcceso: AccesoMaquinas | null; // movimiento de suelo: ¿entran las máquinas?
-  sueloRetirarTierra: boolean; // movimiento de suelo: ¿hay que llevarse la tierra que sobra?
-  sueloDetalle: string; // movimiento de suelo: descripción libre (opcional)
+  // Movimiento de suelo: pocos datos, el resto se coordina por teléfono.
+  sueloTrabajo: TrabajoSuelo | null;
+  sueloM2: number | null; // superficie aproximada (opcional)
+  sueloDetalle: string; // comentario breve (opcional)
   ubicacionVolquete: UbicacionVolquete | null; // volquete: en la calle o adentro del terreno
   latitud: number | null; // punto en el mapa (opcional, "usar mi ubicación")
   longitud: number | null;
@@ -55,10 +52,7 @@ export const pedidoVacio: Pedido = {
   obradorMeses: 1,
   esEvento: false,
   sueloTrabajo: null,
-  sueloOtro: "",
   sueloM2: null,
-  sueloAcceso: null,
-  sueloRetirarTierra: false,
   sueloDetalle: "",
   ubicacionVolquete: null,
   latitud: null,
@@ -87,7 +81,7 @@ export const SERVICIOS: { id: Servicio; titulo: string; desc: string }[] = [
   { id: "obrador", titulo: "Obrador", desc: "Espacio cerrado para guardar materiales y equipos. Alquiler mensual." },
   { id: "bano", titulo: "Baño químico", desc: "Para tu obra o evento. Alquiler mensual." },
   { id: "tierra", titulo: "Tierra", desc: `Tierra negra, colorada o mezcla. Cada volquete trae ${M3_POR_VOLQUETE} m³.` },
-  { id: "movimiento", titulo: "Movimiento de suelo", desc: "Nivelación, excavación, limpieza o relleno de terrenos. EKONO lo coordina y te presupuesta." },
+  { id: "movimiento", titulo: "Movimiento de suelo", desc: "Nivelación, excavación, limpieza o relleno. Dejás tus datos y te llamamos para coordinar." },
 ];
 
 export const CARGAS: { id: Carga; titulo: string; desc?: string }[] = [
@@ -106,18 +100,12 @@ export const UBICACIONES: { id: UbicacionVolquete; titulo: string; desc: string 
 /** Lo que no se puede tirar en el volquete. */
 export const PROHIBIDOS = "neumáticos, baterías, pinturas, solventes, aceites, residuos peligrosos o patológicos";
 
-export const TRABAJOS_SUELO: { id: TrabajoSuelo; titulo: string; desc: string }[] = [
-  { id: "nivelacion", titulo: "Nivelación", desc: "Emparejar el terreno para construir o parquizar." },
-  { id: "excavacion", titulo: "Excavación", desc: "Bases, zanjas, pileta, sótano o cisterna." },
-  { id: "limpieza", titulo: "Limpieza de terreno", desc: "Sacar yuyos, escombro o restos antes de empezar la obra." },
-  { id: "relleno", titulo: "Relleno y compactación", desc: "Subir el nivel del terreno o rellenar pozos." },
-  { id: "otro", titulo: "Otro trabajo", desc: "Contanos qué necesitás." },
-];
-
-export const ACCESOS: { id: AccesoMaquinas; titulo: string; desc?: string; corto: string }[] = [
-  { id: "si", titulo: "Sí, entra una máquina", desc: "Hay portón o espacio amplio desde la calle.", corto: "entran máquinas" },
-  { id: "dificil", titulo: "El acceso es angosto", desc: "Pasillo, portón chico o terreno entre medianeras.", corto: "acceso angosto" },
-  { id: "no_se", titulo: "No sé", corto: "acceso sin confirmar" },
+export const TRABAJOS_SUELO: { id: TrabajoSuelo; titulo: string }[] = [
+  { id: "nivelacion", titulo: "Nivelación" },
+  { id: "excavacion", titulo: "Excavación" },
+  { id: "limpieza", titulo: "Limpieza de terreno" },
+  { id: "relleno", titulo: "Relleno y compactación" },
+  { id: "otro", titulo: "Otro / no estoy seguro" },
 ];
 
 export const MAX_M2 = 100000;
@@ -144,8 +132,6 @@ export const nombreTierra = (t: TipoTierra | null) => TIERRAS.find((x) => x.id =
 export const nombreCarga = (c: Carga | null) => CARGAS.find((x) => x.id === c)?.titulo ?? "";
 export const nombreUbicacion = (u: UbicacionVolquete | null) => UBICACIONES.find((x) => x.id === u)?.titulo ?? "";
 export const nombreTrabajoSuelo = (t: TrabajoSuelo | null) => TRABAJOS_SUELO.find((x) => x.id === t)?.titulo ?? "";
-/** "entran máquinas", "acceso angosto"… (para resúmenes). */
-export const nombreAcceso = (a: AccesoMaquinas | null) => ACCESOS.find((x) => x.id === a)?.corto ?? "";
 export const nombreHorario = (h: Horario) => HORARIOS.find((x) => x.id === h)?.titulo ?? "";
 export const nombrePago = (p: Pago) => PAGOS.find((x) => x.id === p)?.titulo ?? "";
 
@@ -162,10 +148,6 @@ export const necesitaDetalle = (lista: Servicio[]) => lista.length > 0;
 export const textoCarga = (p: Pedido) =>
   p.carga === "otro" ? p.cargaOtro.trim() : nombreCarga(p.carga).toLowerCase();
 
-/** "Nivelación", o lo que escribió si eligió "otro trabajo". */
-export const textoTrabajoSuelo = (p: Pedido) =>
-  p.sueloTrabajo === "otro" ? p.sueloOtro.trim() : nombreTrabajoSuelo(p.sueloTrabajo);
-
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Detalle legible de un servicio del pedido. */
@@ -179,10 +161,9 @@ export function detalleServicio(s: Servicio, p: Pedido): string {
       return `${plural(p.banosCantidad, "baño", "baños")} · ${p.esEvento ? "para evento" : "para obra"} · ${plural(p.banosMeses, "mes", "meses")}`;
     case "movimiento":
       return [
-        textoTrabajoSuelo(p),
+        nombreTrabajoSuelo(p.sueloTrabajo),
         p.sueloM2 && `${p.sueloM2.toLocaleString("es-AR")} m² aprox.`,
-        p.sueloAcceso && nombreAcceso(p.sueloAcceso),
-        p.sueloRetirarTierra && "retirar la tierra que sobre",
+        "te llamamos para coordinar",
       ].filter(Boolean).join(" · ");
     case "tierra":
       return `${nombreTierra(p.tierraTipo)} · ${plural(p.tierraCantidad, "volquete", "volquetes")} (${p.tierraCantidad * M3_POR_VOLQUETE} m³)`;
@@ -217,10 +198,8 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
     if (tiene("bano") && mesesInvalidos(p.banosMeses)) e.banosMeses = `Indicá entre 1 y ${MAX_MESES} meses.`;
     if (tiene("movimiento")) {
       if (!p.sueloTrabajo) e.sueloTrabajo = "Elegí qué trabajo necesitás.";
-      else if (p.sueloTrabajo === "otro" && p.sueloOtro.trim().length < 3) e.sueloOtro = "Contanos qué trabajo necesitás.";
-      if (p.sueloM2 == null || !Number.isInteger(p.sueloM2) || p.sueloM2 < 1 || p.sueloM2 > MAX_M2)
-        e.sueloM2 = "Indicá la superficie aproximada en m² (un número entero).";
-      if (!p.sueloAcceso) e.sueloAcceso = "Indicá si pueden entrar las máquinas.";
+      if (p.sueloM2 != null && (!Number.isInteger(p.sueloM2) || p.sueloM2 < 1 || p.sueloM2 > MAX_M2))
+        e.sueloM2 = "Indicá los m² como un número entero, o dejalo vacío.";
     }
     if (tiene("obrador") && mesesInvalidos(p.obradorMeses)) e.obradorMeses = `Indicá entre 1 y ${MAX_MESES} meses.`;
   }

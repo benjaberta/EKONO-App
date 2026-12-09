@@ -104,7 +104,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                 </span>
               </div>
               <p className="mt-1 font-semibold">
-                {p.pedido_items.map((i) => `${cantidadItem(i.servicio, i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
+                {p.pedido_items.map((i) => `${cantidadItem(i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
               </p>
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
                 <span>
