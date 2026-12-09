@@ -10,9 +10,12 @@ export type Pago = "efectivo" | "transferencia" | "cuenta_corriente";
 export type Pedido = {
   servicios: Servicio[]; // se puede pedir más de uno a la vez
   carga: Carga | null; // volquete
+  cargaOtro: string; // volquete: qué carga, si eligió "otro"
   tierraTipo: TipoTierra | null; // tierra
   tierraCantidad: number; // tierra: cantidad de volquetes
   banosCantidad: number; // baño químico
+  banosMeses: number; // baño químico: meses de alquiler
+  obradorMeses: number; // obrador: meses de alquiler
   esEvento: boolean; // baño químico
   calle: string;
   esSanFrancisco: boolean;
@@ -31,9 +34,12 @@ export type Pedido = {
 export const pedidoVacio: Pedido = {
   servicios: [],
   carga: null,
+  cargaOtro: "",
   tierraTipo: null,
   tierraCantidad: 1,
   banosCantidad: 1,
+  banosMeses: 1,
+  obradorMeses: 1,
   esEvento: false,
   calle: "",
   esSanFrancisco: true,
@@ -49,12 +55,15 @@ export const pedidoVacio: Pedido = {
   pago: "efectivo",
 };
 
+/** Metros cúbicos de tierra que entran en un volquete de EKONO. */
+export const M3_POR_VOLQUETE = 5;
+
 // El orden de esta lista es el orden en que se muestran y se guardan.
 export const SERVICIOS: { id: Servicio; titulo: string; desc: string }[] = [
   { id: "volquete", titulo: "Volquete", desc: "Para retirar basura, poda o restos de obra." },
   { id: "obrador", titulo: "Obrador", desc: "Espacio cerrado para guardar materiales y equipos. Alquiler mensual." },
-  { id: "bano", titulo: "Baño químico", desc: "Para tu obra o evento. EKONO confirma plazo y condiciones." },
-  { id: "tierra", titulo: "Tierra", desc: "Tierra negra, colorada o mezcla, por cantidad de volquetes." },
+  { id: "bano", titulo: "Baño químico", desc: "Para tu obra o evento. Alquiler mensual." },
+  { id: "tierra", titulo: "Tierra", desc: `Tierra negra, colorada o mezcla. Cada volquete trae ${M3_POR_VOLQUETE} m³.` },
 ];
 
 export const CARGAS: { id: Carga; titulo: string; desc?: string }[] = [
@@ -62,7 +71,7 @@ export const CARGAS: { id: Carga; titulo: string; desc?: string }[] = [
   { id: "poda", titulo: "Restos de poda / jardinería" },
   { id: "tierra", titulo: "Tierra" },
   { id: "escombro", titulo: "Escombro" },
-  { id: "otro", titulo: "Otro", desc: "EKONO te consulta los detalles." },
+  { id: "otro", titulo: "Otro", desc: "Contanos qué vas a cargar." },
 ];
 
 export const HORARIOS: { id: Horario; titulo: string }[] = [
@@ -94,8 +103,12 @@ export const serviciosOrdenados = (lista: Servicio[]) => SERVICIOS.map((s) => s.
 /** "Volquete + Baño químico" */
 export const nombreServicios = (lista: Servicio[]) => serviciosOrdenados(lista).map(nombreServicio).join(" + ");
 
-/** El paso "detalle" solo existe si algún servicio pide algo extra (el obrador no). */
-export const necesitaDetalle = (lista: Servicio[]) => lista.some((s) => s !== "obrador");
+/** Todos los servicios piden algún dato extra (el obrador, los meses). */
+export const necesitaDetalle = (lista: Servicio[]) => lista.length > 0;
+
+/** Lo que va a cargar el volquete ("escombro", o lo que escribió si eligió "otro"). */
+export const textoCarga = (p: Pedido) =>
+  p.carga === "otro" ? p.cargaOtro.trim() : nombreCarga(p.carga).toLowerCase();
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -103,13 +116,13 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 export function detalleServicio(s: Servicio, p: Pedido): string {
   switch (s) {
     case "volquete":
-      return p.carga ? `Carga: ${nombreCarga(p.carga).toLowerCase()}` : "";
+      return p.carga ? `Carga: ${textoCarga(p)}` : "";
     case "obrador":
-      return "Alquiler mensual";
+      return `Alquiler por ${plural(p.obradorMeses, "mes", "meses")}`;
     case "bano":
-      return `${plural(p.banosCantidad, "baño", "baños")} · ${p.esEvento ? "para evento" : "para obra"}`;
+      return `${plural(p.banosCantidad, "baño", "baños")} · ${p.esEvento ? "para evento" : "para obra"} · ${plural(p.banosMeses, "mes", "meses")}`;
     case "tierra":
-      return `${nombreTierra(p.tierraTipo)} · ${plural(p.tierraCantidad, "volquete", "volquetes")}`;
+      return `${nombreTierra(p.tierraTipo)} · ${plural(p.tierraCantidad, "volquete", "volquetes")} (${p.tierraCantidad * M3_POR_VOLQUETE} m³)`;
   }
 }
 
@@ -120,6 +133,8 @@ export const lineasPedido = (p: Pedido) =>
 export const soloDigitos = (s: string) => s.replace(/\D/g, "");
 
 const fueraDeRango = (n: number) => !Number.isInteger(n) || n < 1 || n > 50;
+export const MAX_MESES = 24;
+const mesesInvalidos = (n: number) => !Number.isInteger(n) || n < 1 || n > MAX_MESES;
 
 /** Valida un paso. Devuelve un mapa campo → mensaje (vacío si está todo bien). */
 export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string, string> {
@@ -130,11 +145,14 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
   if (paso === "detalle") {
     // Qué se va a cargar: solo tiene sentido cuando se pide un volquete.
     if (tiene("volquete") && !p.carga) e.carga = "Elegí qué vas a cargar.";
+    else if (tiene("volquete") && p.carga === "otro" && p.cargaOtro.trim().length < 2) e.cargaOtro = "Contanos qué vas a cargar.";
     if (tiene("tierra")) {
       if (!p.tierraTipo) e.tierraTipo = "Elegí el tipo de tierra.";
       if (fueraDeRango(p.tierraCantidad)) e.tierraCantidad = "Indicá una cantidad entre 1 y 50.";
     }
     if (tiene("bano") && fueraDeRango(p.banosCantidad)) e.banosCantidad = "Indicá una cantidad entre 1 y 50.";
+    if (tiene("bano") && mesesInvalidos(p.banosMeses)) e.banosMeses = `Indicá entre 1 y ${MAX_MESES} meses.`;
+    if (tiene("obrador") && mesesInvalidos(p.obradorMeses)) e.obradorMeses = `Indicá entre 1 y ${MAX_MESES} meses.`;
   }
   if (paso === "direccion") {
     if (p.calle.trim().length < 3) e.calle = "Ingresá calle y número.";
