@@ -2,7 +2,7 @@
 
 import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabaseServer";
-import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
@@ -18,25 +18,28 @@ function codigoPublico() {
 
 // Todos los renglones llevan las mismas columnas: en un insert de varias filas,
 // supabase-js completa con null las que falten.
-type Item = { servicio: string; descripcion: string; cantidad: number; es_evento: boolean };
+type Item = { servicio: string; descripcion: string; cantidad: number; meses: number | null; es_evento: boolean };
+
+const meses = (n: number) => `${n} ${n === 1 ? "mes" : "meses"}`;
 
 /** Arma los renglones de `pedido_items`: uno por cada servicio elegido. */
 function armarItems(p: Pedido): Item[] {
   return serviciosOrdenados(p.servicios).map((s): Item => {
     switch (s) {
       case "volquete":
-        return { servicio: "volquete", descripcion: `Volquete — ${nombreCarga(p.carga)}`, cantidad: 1, es_evento: false };
+        return { servicio: "volquete", descripcion: `Volquete — ${p.carga === "otro" ? `Otro: ${p.cargaOtro.trim().slice(0, 200)}` : nombreCarga(p.carga)}`, cantidad: 1, meses: null, es_evento: false };
       case "obrador":
-        return { servicio: "obrador", descripcion: "Obrador (alquiler mensual)", cantidad: 1, es_evento: false };
+        return { servicio: "obrador", descripcion: `Obrador — ${meses(p.obradorMeses)}`, cantidad: 1, meses: p.obradorMeses, es_evento: false };
       case "bano":
         return {
           servicio: "bano",
-          descripcion: p.esEvento ? "Baño químico para evento" : "Baño químico para obra",
+          descripcion: `Baño químico para ${p.esEvento ? "evento" : "obra"} — ${meses(p.banosMeses)}`,
           cantidad: p.banosCantidad,
+          meses: p.banosMeses,
           es_evento: p.esEvento,
         };
       case "tierra":
-        return { servicio: `tierra_${p.tierraTipo}`, descripcion: nombreTierra(p.tierraTipo), cantidad: p.tierraCantidad, es_evento: false };
+        return { servicio: `tierra_${p.tierraTipo}`, descripcion: `${nombreTierra(p.tierraTipo)} — ${p.tierraCantidad * M3_POR_VOLQUETE} m³`, cantidad: p.tierraCantidad, meses: null, es_evento: false };
     }
   });
 }

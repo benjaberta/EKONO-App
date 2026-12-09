@@ -20,6 +20,8 @@ import {
   nombreHorario,
   nombrePago,
   lineasPedido,
+  M3_POR_VOLQUETE,
+  MAX_MESES,
 } from "@/lib/pedido";
 
 type Props = { tel: string; wapp: string; pie?: React.ReactNode };
@@ -187,7 +189,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
 
       {paso === "detalle" && (
         <Seccion
-          titulo={p.servicios.filter((x) => x !== "obrador").length > 1 ? "Contanos un poco más" : tiene("volquete") ? "¿Qué vas a cargar?" : tiene("tierra") ? "¿Qué tierra necesitás?" : "¿Cuántos baños necesitás?"}
+          titulo={p.servicios.length > 1 ? "Contanos un poco más" : tiene("volquete") ? "¿Qué vas a cargar?" : tiene("tierra") ? "¿Qué tierra necesitás?" : tiene("bano") ? "¿Cuántos baños necesitás?" : "¿Por cuánto tiempo lo necesitás?"}
           sub="Completá el detalle de lo que elegiste. EKONO te confirma plazo y condiciones."
           tituloRef={tituloRef}
         >
@@ -195,6 +197,12 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
             <Bloque titulo="Volquete" mostrar={p.servicios.length > 1}>
               <h2 className={p.servicios.length > 1 ? "font-semibold" : "sr-only"}>¿Qué vas a cargar?</h2>
               <Opciones nombre="Qué vas a cargar" valor={p.carga} opciones={CARGAS} onChange={(v) => set("carga", v)} error={errores.carga} />
+              {p.carga === "otro" && (
+                <Campo id="cargaOtro" etiqueta="¿Qué vas a cargar?" error={errores.cargaOtro}>
+                  <input id="cargaOtro" className={inputCls(errores.cargaOtro)} placeholder="Ej.: maderas, muebles viejos, chatarra" maxLength={200}
+                    value={p.cargaOtro} aria-invalid={!!errores.cargaOtro} onChange={(e) => set("cargaOtro", e.target.value)} />
+                </Campo>
+              )}
               <Aviso>Los volquetes de EKONO tienen un único tamaño.</Aviso>
             </Bloque>
           )}
@@ -210,6 +218,9 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
                 onChange={(v) => set("esEvento", v === "evento")}
               />
               <Cantidad etiqueta="Cantidad de baños" valor={p.banosCantidad} onChange={(n) => set("banosCantidad", n)} error={errores.banosCantidad} />
+              <Cantidad etiqueta="¿Por cuántos meses?" valor={p.banosMeses} max={MAX_MESES} unidad={(n) => (n === 1 ? "mes" : "meses")}
+                onChange={(n) => set("banosMeses", n)} error={errores.banosMeses} />
+              <Aviso>El alquiler es mensual.</Aviso>
             </Bloque>
           )}
           {tiene("tierra") && (
@@ -222,10 +233,18 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
                 error={errores.tierraTipo}
               />
               <Cantidad etiqueta="Cantidad de volquetes de tierra" valor={p.tierraCantidad} onChange={(n) => set("tierraCantidad", n)} error={errores.tierraCantidad} />
+              <Aviso>
+                Cada volquete trae {M3_POR_VOLQUETE} m³ de tierra. Con {p.tierraCantidad} {p.tierraCantidad === 1 ? "volquete" : "volquetes"} son{" "}
+                <strong>{p.tierraCantidad * M3_POR_VOLQUETE} m³</strong>.
+              </Aviso>
             </Bloque>
           )}
           {tiene("obrador") && (
-            <Aviso>El obrador va incluido en el pedido: es alquiler mensual y no necesita más datos.</Aviso>
+            <Bloque titulo="Obrador" mostrar={p.servicios.length > 1}>
+              <Cantidad etiqueta="¿Por cuántos meses?" valor={p.obradorMeses} max={MAX_MESES} unidad={(n) => (n === 1 ? "mes" : "meses")}
+                onChange={(n) => set("obradorMeses", n)} error={errores.obradorMeses} />
+              <Aviso>El alquiler es mensual.</Aviso>
+            </Bloque>
           )}
         </Seccion>
       )}
@@ -429,14 +448,8 @@ function Marco({
                 <IconoTelefono className="h-5 w-5" />
               </a>
             )}
-            <a
-              href={wappHref}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-bold text-verde transition hover:bg-white/90"
-            >
+            <a href={wappHref} target="_blank" rel="noreferrer" aria-label="Escribir a EKONO por WhatsApp" className={circulo}>
               <IconoWhatsapp className="h-5 w-5" />
-              WhatsApp
             </a>
           </div>
         </div>
@@ -572,15 +585,20 @@ function Bloque({ titulo, mostrar, children }: { titulo: string; mostrar: boolea
   );
 }
 
-function Cantidad({ etiqueta, valor, onChange, error }: { etiqueta: string; valor: number; onChange: (n: number) => void; error?: string }) {
+function Cantidad({ etiqueta, valor, onChange, error, max = 50, unidad }: {
+  etiqueta: string; valor: number; onChange: (n: number) => void; error?: string; max?: number; unidad?: (n: number) => string;
+}) {
   const btn = "h-14 w-14 rounded-xl border border-borde bg-white text-2xl font-semibold disabled:opacity-40";
   return (
     <div>
       <p className="mb-2 font-semibold">{etiqueta}</p>
       <div className="flex items-center gap-4">
         <button type="button" className={btn} aria-label="Restar" disabled={valor <= 1} onClick={() => onChange(Math.max(1, valor - 1))}>−</button>
-        <span className="min-w-10 text-center text-2xl font-bold" aria-live="polite">{valor}</span>
-        <button type="button" className={btn} aria-label="Sumar" disabled={valor >= 50} onClick={() => onChange(Math.min(50, valor + 1))}>+</button>
+        <span className="min-w-10 text-center text-2xl font-bold" aria-live="polite">
+          {valor}
+          {unidad && <span className="ml-1.5 text-base font-semibold text-texto/70">{unidad(valor)}</span>}
+        </span>
+        <button type="button" className={btn} aria-label="Sumar" disabled={valor >= max} onClick={() => onChange(Math.min(max, valor + 1))}>+</button>
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
     </div>
