@@ -100,7 +100,7 @@ export const UBICACIONES: { id: UbicacionVolquete; titulo: string; desc: string 
 ];
 
 /** Lo que no se puede tirar en el volquete. */
-export const PROHIBIDOS = "neumáticos, baterías, pinturas, solventes, aceites, residuos peligrosos o patológicos";
+export const PROHIBIDOS = "residuos peligrosos, patógenos o perecederos";
 
 export const TRABAJOS_SUELO: { id: TrabajoSuelo; titulo: string }[] = [
   { id: "nivelacion", titulo: "Nivelación" },
