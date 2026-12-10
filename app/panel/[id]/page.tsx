@@ -7,6 +7,7 @@ import { diasDesde, estadoInfo, fechaCorta, NOMBRE_HORARIO, NOMBRE_PAGO } from "
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
+import MarcarVisto from "../MarcarVisto";
 
 export default function PedidoPage({ params }: PageProps<"/panel/[id]">) {
   return (
@@ -70,6 +71,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
 
   return (
     <>
+      {!p.visto_en && <MarcarVisto id={p.id} />}
       <Link href={`/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
