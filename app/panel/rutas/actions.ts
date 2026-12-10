@@ -1,0 +1,121 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { supabaseAdmin } from "@/lib/supabaseServer";
+import { exigirSesion } from "@/lib/sesion";
+import { soloDigitos } from "@/lib/pedido";
+
+type Resultado = { ok: true } | { ok: false; error: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+
+const listo = (): Resultado => {
+  revalidatePath("/panel/rutas");
+  revalidatePath("/panel");
+  return { ok: true };
+};
+
+/* ---------- Camiones y choferes ---------- */
+
+export async function guardarCamion(c: { id?: string; nombre: string; activo: boolean }): Promise<Resultado> {
+  await exigirSesion();
+  const nombre = String(c.nombre ?? "").trim().slice(0, 60);
+  if (!nombre) return { ok: false, error: "Poné un nombre (ej.: Camión 1 o la patente)." };
+  const db = supabaseAdmin();
+  const { error } = c.id && UUID.test(c.id)
+    ? await db.from("camiones").update({ nombre, activo: !!c.activo }).eq("id", c.id)
+    : await db.from("camiones").insert({ nombre, activo: true });
+  if (error) return { ok: false, error: "No se pudo guardar el camión." };
+  revalidatePath("/panel/rutas/choferes");
+  return listo();
+}
+
+export async function guardarChofer(c: { id?: string; nombre: string; whatsapp: string; camionHabitualId: string | null; activo: boolean }): Promise<Resultado> {
+  await exigirSesion();
+  const nombre = String(c.nombre ?? "").trim().slice(0, 80);
+  let wa = soloDigitos(String(c.whatsapp ?? ""));
+  if (wa.startsWith("549")) wa = wa.slice(3);
+  else if (wa.startsWith("54")) wa = wa.slice(2);
+  if (nombre.length < 2) return { ok: false, error: "Poné el nombre del chofer." };
+  if (wa.length < 10 || wa.length > 13) return { ok: false, error: "El WhatsApp tiene que tener característica, ej. 3564 15-123456." };
+  const camion = c.camionHabitualId && UUID.test(c.camionHabitualId) ? c.camionHabitualId : null;
+  const fila = { nombre, whatsapp: wa, camion_habitual_id: camion, activo: c.id ? !!c.activo : true };
+  const db = supabaseAdmin();
+  const { error } = c.id && UUID.test(c.id) ? await db.from("choferes").update(fila).eq("id", c.id) : await db.from("choferes").insert(fila);
+  if (error) return { ok: false, error: "No se pudo guardar el chofer." };
+  revalidatePath("/panel/rutas/choferes");
+  return listo();
+}
+
+/* ---------- Quién va en cada camión ese día ---------- */
+
+export async function guardarDotacion(fecha: string, camionId: string, choferIds: string[]): Promise<Resultado> {
+  await exigirSesion();
+  if (!FECHA.test(fecha) || !UUID.test(camionId) || !Array.isArray(choferIds) || choferIds.some((x) => !UUID.test(x)))
+    return { ok: false, error: "Datos inválidos." };
+  const db = supabaseAdmin();
+  // Cada chofer va en un solo camión por día: se lo saca de donde estuviera ese día.
+  await db.from("dotaciones").delete().eq("fecha", fecha).eq("camion_id", camionId);
+  if (choferIds.length) {
+    await db.from("dotaciones").delete().eq("fecha", fecha).in("chofer_id", choferIds);
+    const { error } = await db.from("dotaciones").insert(choferIds.map((chofer_id) => ({ fecha, chofer_id, camion_id: camionId })));
+    if (error) return { ok: false, error: "No se pudo guardar quién va en el camión." };
+  }
+  // Sin nadie elegido, ese camión vuelve a sus choferes habituales.
+  return listo();
+}
+
+/* ---------- Asignar y ordenar pedidos ---------- */
+
+export async function asignarPedido(pedidoId: string, camionId: string, fecha: string): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(pedidoId) || !UUID.test(camionId) || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
+  const db = supabaseAdmin();
+  const { data: ultimo } = await db
+    .from("pedidos")
+    .select("ruta_orden")
+    .eq("camion_id", camionId)
+    .eq("ruta_fecha", fecha)
+    .order("ruta_orden", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { error } = await db
+    .from("pedidos")
+    .update({ camion_id: camionId, ruta_fecha: fecha, ruta_orden: (ultimo?.ruta_orden ?? 0) + 1 })
+    .eq("id", pedidoId)
+    .not("estado", "in", "(rechazado,pendiente_de_aprobacion)");
+  if (error) return { ok: false, error: "No se pudo asignar el pedido." };
+  return listo();
+}
+
+export async function quitarDeRuta(pedidoId: string): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(pedidoId)) return { ok: false, error: "Datos inválidos." };
+  const { error } = await supabaseAdmin().from("pedidos").update({ camion_id: null, ruta_fecha: null, ruta_orden: null }).eq("id", pedidoId);
+  if (error) return { ok: false, error: "No se pudo sacar de la hoja de ruta." };
+  return listo();
+}
+
+/** Sube o baja una parada dentro de la hoja de su camión (intercambia con la vecina). */
+export async function moverParada(pedidoId: string, direccion: -1 | 1): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(pedidoId) || (direccion !== -1 && direccion !== 1)) return { ok: false, error: "Datos inválidos." };
+  const db = supabaseAdmin();
+  const { data: p } = await db.from("pedidos").select("camion_id, ruta_fecha").eq("id", pedidoId).single();
+  if (!p?.camion_id || !p.ruta_fecha) return { ok: false, error: "El pedido no está en una hoja de ruta." };
+  const { data: paradas } = await db
+    .from("pedidos")
+    .select("id, ruta_orden")
+    .eq("camion_id", p.camion_id)
+    .eq("ruta_fecha", p.ruta_fecha)
+    .order("ruta_orden")
+    .order("id");
+  const lista = paradas ?? [];
+  const i = lista.findIndex((x) => x.id === pedidoId);
+  const j = i + direccion;
+  if (i < 0 || j < 0 || j >= lista.length) return { ok: true };
+  [lista[i], lista[j]] = [lista[j], lista[i]];
+  // Se renumera toda la hoja (1, 2, 3…) para que el orden quede prolijo.
+  for (const [n, x] of lista.entries()) await db.from("pedidos").update({ ruta_orden: n + 1 }).eq("id", x.id);
+  return listo();
+}
