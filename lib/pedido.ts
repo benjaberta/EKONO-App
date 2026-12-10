@@ -11,6 +11,7 @@ export type Pago = "efectivo" | "transferencia" | "cuenta_corriente";
 
 export type Pedido = {
   servicios: Servicio[]; // se puede pedir más de uno a la vez
+  volquetesCantidad: number; // volquete: cuántos (la app pide de a 1; el panel puede cargar más)
   carga: Carga | null; // volquete
   cargaOtro: string; // volquete: qué carga, si eligió "otro"
   tierraTipo: TipoTierra | null; // tierra
@@ -43,6 +44,7 @@ export type Pedido = {
 
 export const pedidoVacio: Pedido = {
   servicios: [],
+  volquetesCantidad: 1,
   carga: null,
   cargaOtro: "",
   tierraTipo: null,
@@ -188,6 +190,7 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
     e.servicio = "Elegí al menos un servicio para continuar.";
   if (paso === "detalle") {
     // Qué se va a cargar: solo tiene sentido cuando se pide un volquete.
+    if (tiene("volquete") && fueraDeRango(p.volquetesCantidad)) e.volquetesCantidad = "Indicá una cantidad entre 1 y 50.";
     if (tiene("volquete") && !p.carga) e.carga = "Elegí qué vas a cargar.";
     else if (tiene("volquete") && p.carga === "otro" && p.cargaOtro.trim().length < 2) e.cargaOtro = "Contanos qué vas a cargar.";
     if (tiene("tierra")) {

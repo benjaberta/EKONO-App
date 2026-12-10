@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, fechaCorta, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { diasDesde, estadoInfo, fechaCorta, NOMBRE_ORIGEN, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
@@ -27,7 +27,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const db = supabaseAdmin();
   const { data: p } = await db
     .from("pedidos")
-    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado)")
+    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado)")
     .eq("id", id)
     .single();
   if (!p) notFound();
@@ -64,7 +64,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
     : { data: null };
 
   const info = estadoInfo(p.estado);
-  const origen = p.origen as { id: string; codigo_publico: string } | null;
+  const origen = p.pedido_origen as { id: string; codigo_publico: string } | null;
   const seguimientos = (p.seguimientos ?? []) as { id: string; codigo_publico: string; tipo: string; estado: string }[];
   const diasEnObra = p.estado === "entregado" ? diasDesde(p.entregado_en) : null;
   const fila = "flex justify-between gap-4 py-2";
@@ -101,7 +101,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           ))}
         </p>
       )}
+      <Link href={`/panel/nuevo?desde=${p.id}`} className="mt-2 inline-block text-sm font-semibold text-verde">
+        + Nuevo pedido para este cliente
+      </Link>
       <p className="mt-1 text-sm text-suave">
+        {p.origen && p.origen !== "web" && <span className="mr-1.5 rounded bg-sky-100 px-1.5 text-xs font-semibold text-sky-900">Entró por {NOMBRE_ORIGEN[p.origen]}</span>}
         Recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
       </p>
 

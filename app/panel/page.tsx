@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { cantidadItem, diasDesde, ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
 import ActualizarSolo from "./ActualizarSolo";
@@ -31,6 +31,7 @@ type Fila = {
   tipo: string;
   entregado_en: string | null;
   visto_en: string | null;
+  origen: string;
   pedido_items: { servicio: string; cantidad: number }[];
 };
 
@@ -43,7 +44,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const [{ data, error }, conteos, { count: nuevos }] = await Promise.all([
     db
       .from("pedidos")
-      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, tipo, entregado_en, visto_en, pedido_items(servicio, cantidad)")
+      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)")
       .eq("estado", filtro)
       // A entregar: por fecha. En obra: los que llevan más días primero. El resto: lo último arriba.
       .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : filtro === "entregado" ? "entregado_en" : "creado_en", {
@@ -69,9 +70,14 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
       <ActualizarSolo nuevos={nuevos ?? 0} />
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-display text-2xl font-extrabold uppercase">Pedidos</h1>
-        <form action={salir}>
-          <button className="text-sm font-semibold text-suave hover:text-texto">Salir</button>
-        </form>
+        <div className="flex items-center gap-4">
+          <Link href="/panel/nuevo" className="rounded-xl bg-verde px-4 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide text-white">
+            + Cargar pedido
+          </Link>
+          <form action={salir}>
+            <button className="text-sm font-semibold text-suave hover:text-texto">Salir</button>
+          </form>
+        </div>
       </div>
 
       <nav aria-label="Filtrar por estado" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-2">
@@ -148,6 +154,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
               <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
                 <span>
                   {p.tipo_cliente === "industrial" ? `🏭 ${p.razon_social}` : p.nombre_recibe} · {p.localidad ?? "San Francisco"}
+                  {p.origen !== "web" && <> · por {NOMBRE_ORIGEN[p.origen]?.toLowerCase()}</>}
                 </span>
                 <span className="font-semibold text-texto">{pesos(p.total_estimado)}</span>
               </div>

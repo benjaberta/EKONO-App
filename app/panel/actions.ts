@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { abrirSesion, cerrarSesion, credencialesValidas, exigirSesion } from "@/lib/sesion";
-import { esEstado, type Estado } from "@/lib/panel";
+import { esEstado, type Estado, NOMBRE_ORIGEN } from "@/lib/panel";
+import { type Pedido, type Servicio, serviciosOrdenados, validarPaso } from "@/lib/pedido";
+import { insertarPedido } from "@/lib/guardarPedido";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 
 /* ---------- Ingreso ---------- */
@@ -138,4 +140,117 @@ export async function marcarVisto(pedidoId: string): Promise<void> {
     .eq("id", pedidoId)
     .is("visto_en", null);
   if (!error) revalidatePath("/panel");
+}
+
+/* ---------- Carga manual ---------- */
+
+export type Origen = "whatsapp" | "telefono" | "presencial";
+export type EstadoInicial = "pendiente_de_aprobacion" | "aprobado_pago_anticipado" | "entrega_confirmada";
+export type ResultadoManual = { ok: true; id: string } | { ok: false; error: string };
+
+/**
+ * Pedido tomado por WhatsApp, teléfono o en persona, cargado desde el panel.
+ * Usa las mismas validaciones y renglones que el pedido de la app; no manda mail.
+ */
+export async function cargarPedidoManual(
+  p: Pedido,
+  origen: Origen,
+  estado: EstadoInicial,
+  precios: Partial<Record<Servicio, number>>,
+): Promise<ResultadoManual> {
+  await exigirSesion();
+  if (!["whatsapp", "telefono", "presencial"].includes(origen)) return { ok: false, error: "Elegí por dónde entró el pedido." };
+  if (!["pendiente_de_aprobacion", "aprobado_pago_anticipado", "entrega_confirmada"].includes(estado)) return { ok: false, error: "Estado inválido." };
+
+  for (const paso of ["servicio", "detalle", "direccion", "fecha", "pago"]) {
+    const errores = validarPaso(paso, p, "");
+    if (Object.keys(errores).length) return { ok: false, error: Object.values(errores)[0] };
+  }
+  const elegidos = serviciosOrdenados(p.servicios);
+  const limpios: Partial<Record<Servicio, number>> = {};
+  for (const s of elegidos) {
+    const v = precios?.[s];
+    if (v == null) continue;
+    if (!Number.isFinite(v) || v < 0) return { ok: false, error: "Hay un precio inválido." };
+    limpios[s] = v;
+  }
+  if (estado !== "pendiente_de_aprobacion" && elegidos.some((s) => limpios[s] == null))
+    return { ok: false, error: "Para aprobarlo, cargá el precio de cada servicio (o guardalo como pendiente)." };
+
+  try {
+    const { id } = await insertarPedido(p, { origen, estado, visto: true, precios: limpios });
+    await supabaseAdmin().from("cambios_estado_pedido").insert({
+      pedido_id: id,
+      estado_anterior: null,
+      estado_nuevo: estado,
+      motivo: `Cargado a mano · entró por ${NOMBRE_ORIGEN[origen]}`,
+    });
+    revalidatePath("/panel");
+    return { ok: true, id };
+  } catch (e) {
+    console.error("cargarPedidoManual:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "No se pudo guardar el pedido." };
+  }
+}
+
+/* ---------- Clientes anteriores ---------- */
+
+export type ClienteAnterior = {
+  nombre: string;
+  whatsapp: string;
+  tipoCliente: "particular" | "empresa";
+  razonSocial: string;
+  cuit: string;
+  calle: string;
+  esSanFrancisco: boolean;
+  localidad: string;
+  indicaciones: string;
+  pago: "efectivo" | "transferencia" | "cuenta_corriente";
+  ubicacionVolquete: "calle" | "terreno" | null;
+  ultimo: string; // fecha del último pedido con esos datos
+};
+
+/**
+ * Busca clientes en los pedidos anteriores (nombre, razón social, teléfono, CUIT o dirección)
+ * para no cargar todo de cero. Una fila por cliente y dirección, lo más reciente primero.
+ */
+export async function buscarClientes(texto: string): Promise<ClienteAnterior[]> {
+  await exigirSesion();
+  // Solo letras, números y espacios: el texto va dentro de un filtro de la base.
+  const q = String(texto ?? "").normalize("NFC").replace(/[^\p{L}\p{N} ]/gu, " ").trim().slice(0, 60);
+  if (q.length < 2) return [];
+  const digitos = q.replace(/\D/g, "");
+  const filtros = [`nombre_recibe.ilike.%${q}%`, `razon_social.ilike.%${q}%`, `direccion.ilike.%${q}%`];
+  if (digitos.length >= 3) filtros.push(`whatsapp.ilike.%${digitos}%`, `cuit.ilike.%${digitos}%`);
+
+  const { data } = await supabaseAdmin()
+    .from("pedidos")
+    .select("nombre_recibe, whatsapp, tipo_cliente, razon_social, cuit, direccion, es_en_san_francisco, localidad, indicaciones, forma_pago, ubicacion_volquete, creado_en")
+    .or(filtros.join(","))
+    .order("creado_en", { ascending: false })
+    .limit(60);
+
+  const vistos = new Set<string>();
+  const res: ClienteAnterior[] = [];
+  for (const r of data ?? []) {
+    const clave = `${r.whatsapp}|${String(r.direccion).toLowerCase().trim()}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    res.push({
+      nombre: r.nombre_recibe,
+      whatsapp: r.whatsapp,
+      tipoCliente: r.tipo_cliente === "industrial" ? "empresa" : "particular",
+      razonSocial: r.razon_social ?? "",
+      cuit: r.cuit?.trim() ?? "",
+      calle: r.direccion,
+      esSanFrancisco: r.es_en_san_francisco,
+      localidad: r.es_en_san_francisco ? "" : r.localidad ?? "",
+      indicaciones: r.indicaciones ?? "",
+      pago: r.forma_pago,
+      ubicacionVolquete: r.ubicacion_volquete,
+      ultimo: r.creado_en,
+    });
+    if (res.length >= 8) break;
+  }
+  return res;
 }

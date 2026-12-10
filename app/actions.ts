@@ -1,119 +1,28 @@
 "use server";
 
-import { supabaseAdmin } from "@/lib/supabaseServer";
-import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
-import { codigoPublico } from "@/lib/codigo";
+import { insertarPedido } from "@/lib/guardarPedido";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
 
 const PASOS = ["servicio", "detalle", "direccion", "fecha", "pago"];
 const ERROR_GENERICO = "No pudimos guardar el pedido. Probá de nuevo o escribinos por WhatsApp.";
 
-// Todos los renglones llevan las mismas columnas: en un insert de varias filas,
-// supabase-js completa con null las que falten.
-type Item = { servicio: string; descripcion: string; cantidad: number; meses: number | null; es_evento: boolean };
-
-const meses = (n: number) => `${n} ${n === 1 ? "mes" : "meses"}`;
-
-/** Arma los renglones de `pedido_items`: uno por cada servicio elegido. */
-function armarItems(p: Pedido): Item[] {
-  return serviciosOrdenados(p.servicios).map((s): Item => {
-    switch (s) {
-      case "volquete":
-        return { servicio: "volquete", descripcion: `Volquete — ${p.carga === "otro" ? `Otro: ${p.cargaOtro.trim().slice(0, 200)}` : nombreCarga(p.carga)}`, cantidad: 1, meses: null, es_evento: false };
-      case "obrador":
-        return { servicio: "obrador", descripcion: `Obrador — ${meses(p.obradorMeses)}`, cantidad: 1, meses: p.obradorMeses, es_evento: false };
-      case "bano":
-        return {
-          servicio: "bano",
-          descripcion: `Baño químico para ${p.esEvento ? "evento" : "obra"} — ${meses(p.banosMeses)}`,
-          cantidad: p.banosCantidad,
-          meses: p.banosMeses,
-          es_evento: p.esEvento,
-        };
-      case "movimiento":
-        return {
-          servicio: "movimiento_suelo",
-          descripcion: [
-            `Movimiento de suelo — ${nombreTrabajoSuelo(p.sueloTrabajo)}`,
-            p.sueloM2 ? `${p.sueloM2} m² aprox.` : "superficie a confirmar",
-            p.sueloDetalle.trim().slice(0, 500),
-          ].filter(Boolean).join(" · "),
-          cantidad: 1, // se presupuesta el trabajo completo, después de hablar con el cliente
-          meses: null,
-          es_evento: false,
-        };
-      case "tierra":
-        return { servicio: `tierra_${p.tierraTipo}`, descripcion: `${nombreTierra(p.tierraTipo)} — ${p.tierraCantidad * M3_POR_VOLQUETE} m³`, cantidad: p.tierraCantidad, meses: null, es_evento: false };
-    }
-  });
-}
-
-export async function crearPedido(p: Pedido): Promise<ResultadoPedido> {
+export async function crearPedido(entrada: Pedido): Promise<ResultadoPedido> {
+  // Desde la app se pide de a un volquete (varios se cargan desde el panel).
+  const p: Pedido = { ...entrada, volquetesCantidad: 1 };
   // Validación en el servidor: nunca confiar solo en el navegador.
   for (const paso of PASOS) {
     if (paso === "detalle" && !necesitaDetalle(p.servicios)) continue;
     const errores = validarPaso(paso, p, "");
     if (Object.keys(errores).length) return { ok: false, error: Object.values(errores)[0] };
   }
-  const items = armarItems(p);
-  if (!items.length) return { ok: false, error: "Elegí un servicio." };
-
   const empresa = p.tipoCliente === "empresa";
-  // "Lo antes posible": la fecha la pone el servidor (hoy en Argentina), no el navegador.
-  const fecha = p.loAntesPosible
-    ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date())
-    : p.fecha;
   const hayPunto = p.latitud != null && p.longitud != null;
-  const volquete = p.servicios.includes("volquete");
 
   try {
-    const db = supabaseAdmin();
-
-    let pedidoId: string | null = null;
-    let codigo = "";
-    for (let intento = 0; intento < 3 && !pedidoId; intento++) {
-      codigo = codigoPublico();
-      const { data, error } = await db
-        .from("pedidos")
-        .insert({
-          codigo_publico: codigo,
-          tipo_cliente: empresa ? "industrial" : "particular",
-          razon_social: empresa ? p.razonSocial.trim().slice(0, 200) : null,
-          cuit: empresa ? soloDigitos(p.cuit) : null,
-          direccion: p.calle.trim().slice(0, 200),
-          indicaciones: p.indicaciones.trim().slice(0, 1000) || null,
-          es_en_san_francisco: p.esSanFrancisco,
-          localidad: p.esSanFrancisco ? "San Francisco" : p.localidad.trim().slice(0, 120),
-          fecha_solicitada: fecha,
-          lo_antes_posible: p.loAntesPosible,
-          ubicacion_volquete: volquete ? p.ubicacionVolquete : null,
-          latitud: hayPunto ? p.latitud : null,
-          longitud: hayPunto ? p.longitud : null,
-          horario: p.horario,
-          nombre_recibe: p.nombre.trim().slice(0, 120),
-          whatsapp: soloDigitos(p.whatsapp),
-          forma_pago: p.pago,
-          tiene_tierra: p.servicios.includes("tierra"),
-          // Carga "otro" o movimiento de suelo: EKONO tiene que consultar antes de presupuestar.
-          tiene_a_confirmar: (p.servicios.includes("volquete") && p.carga === "otro") || p.servicios.includes("movimiento"),
-        })
-        .select("id")
-        .single();
-      if (!error) pedidoId = data.id as string;
-      else if (error.code !== "23505") throw new Error(error.message); // 23505 = código repetido, reintenta
-    }
-    if (!pedidoId) throw new Error("No se pudo generar un código único");
-
-    const { error: errItems } = await db
-      .from("pedido_items")
-      .insert(items.map((it) => ({ ...it, pedido_id: pedidoId })));
-    if (errItems) {
-      // Sin renglones el pedido queda incompleto: lo borramos para no dejar basura.
-      await db.from("pedidos").delete().eq("id", pedidoId);
-      throw new Error(errItems.message);
-    }
+    const { id: pedidoId, codigo, fecha } = await insertarPedido(p);
 
     // Aviso por email a EKONO. Si falla, el pedido igual queda guardado.
     const [y, m, d] = fecha.split("-").map(Number);
