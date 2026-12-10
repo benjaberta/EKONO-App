@@ -128,3 +128,14 @@ async function retirarOrigen(origenId: string, pedidoId: string, tipo: string, i
   await db.from("cambios_estado_pedido").insert({ pedido_id: origenId, estado_anterior: o.estado, estado_nuevo: parcial ? o.estado : "retirado", motivo });
   revalidatePath(`/panel/${origenId}`);
 }
+
+/** Marca el pedido como visto (deja de figurar como "Nuevo"). Solo la primera vez. */
+export async function marcarVisto(pedidoId: string): Promise<void> {
+  await exigirSesion();
+  const { error } = await supabaseAdmin()
+    .from("pedidos")
+    .update({ visto_en: new Date().toISOString() })
+    .eq("id", pedidoId)
+    .is("visto_en", null);
+  if (!error) revalidatePath("/panel");
+}

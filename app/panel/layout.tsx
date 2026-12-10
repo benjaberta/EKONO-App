@@ -5,6 +5,9 @@ import Logo from "@/components/Logo";
 export const metadata: Metadata = {
   title: "Panel EKONO",
   robots: { index: false, follow: false },
+  // Se instala como app aparte, que abre directo en la lista de pedidos.
+  manifest: "/panel/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Panel EKONO", statusBarStyle: "default" },
 };
 
 export default function PanelLayout({ children }: LayoutProps<"/panel">) {

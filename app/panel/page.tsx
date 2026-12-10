@@ -5,6 +5,7 @@ import { exigirSesion } from "@/lib/sesion";
 import { cantidadItem, diasDesde, ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
+import ActualizarSolo from "./ActualizarSolo";
 
 export default function PanelPage({ searchParams }: PageProps<"/panel">) {
   return (
@@ -29,6 +30,7 @@ type Fila = {
   lo_antes_posible: boolean;
   tipo: string;
   entregado_en: string | null;
+  visto_en: string | null;
   pedido_items: { servicio: string; cantidad: number }[];
 };
 
@@ -38,10 +40,10 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const filtro = typeof sp.estado === "string" && esEstado(sp.estado) ? sp.estado : "pendiente_de_aprobacion";
 
   const db = supabaseAdmin();
-  const [{ data, error }, conteos] = await Promise.all([
+  const [{ data, error }, conteos, { count: nuevos }] = await Promise.all([
     db
       .from("pedidos")
-      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, tipo, entregado_en, pedido_items(servicio, cantidad)")
+      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, tipo, entregado_en, visto_en, pedido_items(servicio, cantidad)")
       .eq("estado", filtro)
       // A entregar: por fecha. En obra: los que llevan más días primero. El resto: lo último arriba.
       .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : filtro === "entregado" ? "entregado_en" : "creado_en", {
@@ -55,6 +57,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         return [e.id, count ?? 0] as const;
       }),
     ),
+    db.from("pedidos").select("id", { count: "exact", head: true }).is("visto_en", null),
   ]);
   const cuenta = Object.fromEntries(conteos);
   const pedidos = (data ?? []) as Fila[];
@@ -63,6 +66,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
 
   return (
     <>
+      <ActualizarSolo nuevos={nuevos ?? 0} />
       <div className="flex items-center justify-between gap-4">
         <h1 className="font-display text-2xl font-extrabold uppercase">Pedidos</h1>
         <form action={salir}>
@@ -88,6 +92,12 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         })}
       </nav>
 
+      {!!nuevos && filtro !== "pendiente_de_aprobacion" && (
+        <Link href="/panel?estado=pendiente_de_aprobacion" className="mt-3 block rounded-xl bg-verde px-4 py-3 font-semibold text-white">
+          {nuevos === 1 ? "Hay 1 pedido nuevo" : `Hay ${nuevos} pedidos nuevos`} → ver pendientes
+        </Link>
+      )}
+
       {error && <p role="alert" className="mt-6 text-error">No se pudieron cargar los pedidos.</p>}
 
       {!error && pedidos.length === 0 && (
@@ -107,11 +117,12 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
           <li key={p.id}>
             <Link
               href={`/panel/${p.id}`}
-              className="block rounded-2xl border border-borde bg-white p-4 transition hover:border-verde/60 hover:shadow-sm"
+              className={`block rounded-2xl border bg-white p-4 transition hover:border-verde/60 hover:shadow-sm ${p.visto_en ? "border-borde" : "border-verde ring-1 ring-verde"}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-2">
                   <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
+                  {!p.visto_en && <span className="rounded bg-verde px-1.5 py-0.5 text-xs font-bold uppercase text-white">Nuevo</span>}
                   {p.tipo !== "nuevo" && (
                     <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold uppercase text-violet-900">{nombreTipoPedido(p.tipo)}</span>
                   )}
