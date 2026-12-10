@@ -42,9 +42,10 @@ export default function Contactos({ tel, wapp, oscuro = false }: Props) {
           const contenido = (
             <>
               <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${c.icono}`}>{f.icono}</span>
-              <span className="min-w-0">
-                <span className={`block text-xs ${c.suave}`}>{f.titulo}</span>
-                <span className={`block break-words text-[0.95rem] font-medium ${c.texto}`}>{f.valor}</span>
+              {/* Sin etiqueta visible: el ícono ya dice qué es. El título queda para lectores de pantalla. */}
+              <span className={`min-w-0 break-words text-[0.95rem] font-medium ${c.texto}`}>
+                <span className="sr-only">{f.titulo}: </span>
+                {f.valor}
               </span>
             </>
           );
@@ -54,12 +55,12 @@ export default function Contactos({ tel, wapp, oscuro = false }: Props) {
                 <a
                   href={f.href}
                   {...(f.externo ? { target: "_blank", rel: "noreferrer" } : {})}
-                  className={`flex items-center gap-3 rounded-xl px-2 py-2 transition ${c.hover}`}
+                  className={`flex items-center gap-3 rounded-xl px-2 py-1.5 transition ${c.hover}`}
                 >
                   {contenido}
                 </a>
               ) : (
-                <div className="flex items-center gap-3 px-2 py-2">{contenido}</div>
+                <div className="flex items-center gap-3 px-2 py-1.5">{contenido}</div>
               )}
             </li>
           );
