@@ -58,6 +58,10 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
   const [guardando, startTransition] = useTransition();
 
   const set = <K extends keyof Pedido>(k: K, v: Pedido[K]) => setP((x) => ({ ...x, [k]: v }));
+  const otraObra = () => {
+    setP((x) => ({ ...x, calle: "", esSanFrancisco: true, localidad: "", indicaciones: "", latitud: null, longitud: null }));
+    setTimeout(() => document.getElementById("calle")?.focus(), 0);
+  };
   const tiene = (s: Servicio) => p.servicios.includes(s);
   const alternar = (s: Servicio) => {
     setP((x) => ({ ...x, servicios: x.servicios.includes(s) ? x.servicios.filter((y) => y !== s) : [...x.servicios, s] }));
@@ -128,9 +132,18 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
           }}
         />
         {elegido && (
-          <p role="status" className="-mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-            ✓ Datos de <strong>{elegido}</strong> cargados. Revisá la dirección por si cambió.
-          </p>
+          <div role="status" className="-mt-3 space-y-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            <p>
+              ✓ Datos de <strong>{elegido}</strong> cargados
+              {p.calle ? <> con la dirección <strong>{p.calle}</strong></> : <>, sin dirección</>}.
+            </p>
+            {p.calle && (
+              // Mismo cliente, otra obra: se conservan sus datos y se carga una dirección nueva.
+              <button type="button" onClick={otraObra} className="rounded-lg border border-emerald-700/30 bg-white px-3 py-1.5 font-semibold">
+                Es para otra obra · cargar otra dirección
+              </button>
+            )}
+          </div>
         )}
         <section className={seccion}>
           <h2 className={titulo}>Cliente</h2>
