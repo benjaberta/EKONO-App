@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { cambiarEstado, guardarPrecios } from "../actions";
-import { type Estado, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, PRECIO_TOTAL, pesos } from "@/lib/panel";
+import { type Estado, fechaCorta, waCliente, NOMBRE_ITEM, NOMBRE_PAGO, PRECIO_TOTAL, pesos } from "@/lib/panel";
 
 export type ItemPanel = {
   id: string;
@@ -33,13 +33,6 @@ type PedidoPanel = {
   urlCliente: string; // página donde el cliente ve el pedido y sube el comprobante
 };
 
-/** Número argentino del cliente → formato de wa.me (549 + característica + número). */
-function waCliente(n: string) {
-  let d = n.replace(/\D/g, "").replace(/^0/, "");
-  if (d.startsWith("54")) return d;
-  if (d.length === 12 && d.slice(4, 6) === "15") d = d.slice(0, 4) + d.slice(6); // saca el 15
-  return "549" + d;
-}
 
 function mensajeCliente(p: PedidoPanel, total: number | null) {
   const hola = `Hola ${p.nombre.split(" ")[0]}`;

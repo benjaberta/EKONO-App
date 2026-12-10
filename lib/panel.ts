@@ -59,3 +59,11 @@ export const fechaCorta = (iso: string) => {
 /** Días enteros desde una fecha (para "en obra hace N días"). Se calcula en cada pedido al panel. */
 export const diasDesde = (iso: string | null | undefined) =>
   iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)) : null;
+
+/** Número argentino del cliente → formato de wa.me (549 + característica + número). */
+export function waCliente(n: string) {
+  let d = n.replace(/\D/g, "").replace(/^0/, "");
+  if (d.startsWith("54")) return d;
+  if (d.length === 12 && d.slice(4, 6) === "15") d = d.slice(0, 4) + d.slice(6); // saca el 15
+  return "549" + d;
+}

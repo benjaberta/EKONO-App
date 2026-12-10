@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, fechaCorta, NOMBRE_ORIGEN, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { diasDesde, estadoInfo, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
@@ -136,7 +136,13 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
               {p.ubicacion_volquete && <div className={fila}><dt className="text-suave">Volquete</dt><dd className="text-right font-semibold">{p.ubicacion_volquete === "calle" ? "En la calle" : "Adentro del terreno"}</dd></div>}
               {p.indicaciones && <div className={fila}><dt className="text-suave">Indicaciones</dt><dd className="text-right">{p.indicaciones}</dd></div>}
               <div className={fila}><dt className="text-suave">Recibe</dt><dd className="text-right">{p.nombre_recibe}</dd></div>
-              <div className={fila}><dt className="text-suave">WhatsApp</dt><dd className="text-right">{p.whatsapp}</dd></div>
+              <div className={fila}>
+                <dt className="text-suave">WhatsApp</dt>
+                <dd className="flex flex-wrap justify-end gap-x-3 text-right">
+                  <a href={`https://wa.me/${waCliente(p.whatsapp)}`} target="_blank" rel="noreferrer" className="font-semibold text-verde">{p.whatsapp}</a>
+                  <a href={`tel:+${waCliente(p.whatsapp)}`} className="font-semibold text-verde">Llamar</a>
+                </dd>
+              </div>
               <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
             </dl>
             <a

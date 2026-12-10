@@ -8,6 +8,8 @@ export const metadata: Metadata = {
   // Se instala como app aparte, que abre directo en la lista de pedidos.
   manifest: "/panel/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Panel EKONO", statusBarStyle: "default" },
+  // Ícono propio (blanco con verde) para distinguirlo de la app de pedidos.
+  icons: { icon: "/panel-icon-192.png", apple: "/panel-apple-icon.png" },
 };
 
 export default function PanelLayout({ children }: LayoutProps<"/panel">) {

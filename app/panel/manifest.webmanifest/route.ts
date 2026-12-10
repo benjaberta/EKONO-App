@@ -11,12 +11,13 @@ export function GET() {
       start_url: "/panel",
       scope: "/panel",
       display: "standalone",
-      background_color: "#f5f8f5",
+      background_color: "#ffffff",
       theme_color: "#14934b",
       icons: [
-        { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-        { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        // Al revés que la app de pedidos: fondo blanco y logo verde (scripts/iconos-panel.mjs).
+        { src: "/panel-icon-192.png", sizes: "192x192", type: "image/png" },
+        { src: "/panel-icon-512.png", sizes: "512x512", type: "image/png" },
+        { src: "/panel-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     },
     { headers: { "Content-Type": "application/manifest+json" } },
