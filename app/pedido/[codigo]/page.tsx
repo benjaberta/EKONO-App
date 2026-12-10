@@ -7,6 +7,8 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
+import { nombreTipoPedido, SEGUIMIENTO_ABIERTO, volquetesDe } from "@/lib/recambio";
+import PedirRecambio from "./PedirRecambio";
 import SubirComprobante from "./SubirComprobante";
 
 export const metadata: Metadata = {
@@ -19,10 +21,12 @@ const ESTADO_CLIENTE: Record<string, { titulo: string; texto: string; paso: numb
   pendiente_de_aprobacion: { titulo: "Pendiente de aprobación", texto: "EKONO está revisando disponibilidad y precio. Te escribimos por WhatsApp.", paso: 1 },
   aprobado_pago_anticipado: { titulo: "Aprobado · falta el pago", texto: "Transferí el total y subí el comprobante acá abajo para confirmar la entrega.", paso: 2 },
   entrega_confirmada: { titulo: "Entrega confirmada", texto: "Tu pedido está agendado. Te avisamos por WhatsApp cuando salimos.", paso: 3 },
-  entregado: { titulo: "Entregado", texto: "¡Gracias por elegir EKONO! Para el retiro o un nuevo servicio, escribinos por WhatsApp.", paso: 4 },
+  entregado: { titulo: "Entregado", texto: "¡Gracias por elegir EKONO!", paso: 4 },
+  retirado: { titulo: "Retirado", texto: "EKONO ya retiró el volquete. ¡Gracias por elegirnos!", paso: 4 },
   rechazado: { titulo: "No pudimos tomar el pedido", texto: "Escribinos por WhatsApp y vemos otra fecha u opción.", paso: 0 },
 };
 const PASOS = ["Recibido", "Aprobado", "Confirmado", "Entregado"];
+const PASOS_RETIRO = ["Recibido", "Aprobado", "Confirmado", "Retirado"];
 
 export default function PedidoClientePage({ params }: PageProps<"/pedido/[codigo]">) {
   return (
@@ -48,7 +52,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("codigo_publico, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, pedido_items(servicio, descripcion, cantidad, creado_en)")
+    .select("id, codigo_publico, tipo, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -62,12 +66,31 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
     a.creado_en.localeCompare(b.creado_en),
   );
   const titulo = "font-display text-xs font-extrabold uppercase tracking-widest text-verde";
+  const pasos = p.tipo === "retiro" ? PASOS_RETIRO : PASOS;
+  const origen = (p.origen as unknown as { codigo_publico: string } | null)?.codigo_publico;
+
+  // Recambio o retiro: solo con volquetes entregados y sin otro pedido de seguimiento en curso.
+  const volquetes = p.estado === "entregado" ? volquetesDe(items) : 0;
+  const { data: seguimiento } = volquetes
+    ? await supabaseAdmin()
+        .from("pedidos")
+        .select("codigo_publico, tipo")
+        .eq("pedido_origen_id", p.id)
+        .in("estado", SEGUIMIENTO_ABIERTO)
+        .limit(1)
+        .maybeSingle()
+    : { data: null };
 
   return (
     <div className="space-y-5">
       <div>
-        <p className={titulo}>Tu pedido</p>
+        <p className={titulo}>{p.tipo === "nuevo" ? "Tu pedido" : `${nombreTipoPedido(p.tipo)} de volquete`}</p>
         <h1 className="mt-1 font-display text-3xl font-black tracking-wide">{p.codigo_publico}</h1>
+        {origen && (
+          <p className="mt-1 text-sm text-suave">
+            Del pedido <Link href={`/pedido/${origen}`} className="font-semibold text-verde">{origen}</Link>
+          </p>
+        )}
       </div>
 
       <section className="rounded-r-xl border-l-4 border-verde bg-aviso p-4">
@@ -75,7 +98,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         <p className="mt-1 text-[0.95rem] text-texto/80">{estado.texto}</p>
         {estado.paso > 0 && (
           <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Avance del pedido">
-            {PASOS.map((nombre, i) => (
+            {pasos.map((nombre, i) => (
               <li key={nombre} className="text-center">
                 <span className={`block h-1.5 rounded-full ${i < estado.paso ? "bg-verde" : "bg-borde"}`} />
                 <span className={`mt-1 block text-xs ${i < estado.paso ? "font-semibold text-verde" : "text-suave"}`}>{nombre}</span>
@@ -96,7 +119,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           ))}
         </ul>
         <dl className="mt-2 space-y-1 border-t border-borde pt-3 text-[0.95rem]">
-          <div className="flex justify-between gap-4"><dt className="text-suave">Entrega</dt><dd className="font-semibold">{p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-suave">{p.tipo === "retiro" ? "Retiro" : "Entrega"}</dt><dd className="font-semibold">{p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
           <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
           {total != null && p.estado !== "rechazado" && (
             <div className="flex justify-between gap-4"><dt className="font-bold">Total</dt><dd className="font-display text-lg font-extrabold text-verde">{pesos(total)}</dd></div>
@@ -119,6 +142,16 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
       {p.comprobante_subido_en && !esperaPago && p.forma_pago === "transferencia" && (
         <p className="rounded-xl bg-aviso p-3 text-sm text-texto/80">✓ Recibimos tu comprobante de pago.</p>
       )}
+
+      {volquetes > 0 &&
+        (seguimiento ? (
+          <Link href={`/pedido/${seguimiento.codigo_publico}`} className="block rounded-xl border border-verde bg-white p-4">
+            <span className="block font-semibold">Ya pediste el {nombreTipoPedido(seguimiento.tipo).toLowerCase()}: {seguimiento.codigo_publico}</span>
+            <span className="mt-0.5 block text-sm text-verde">Ver cómo va →</span>
+          </Link>
+        ) : (
+          <PedirRecambio codigo={p.codigo_publico} volquetes={volquetes} />
+        ))}
 
       {wapp && (
         <a

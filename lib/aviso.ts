@@ -27,6 +27,8 @@ export type DatosAviso = {
   recibe: string;
   whatsapp: string;
   pago: string;
+  tipo?: string; // "Recambio" o "Retiro"; si falta, es un pedido nuevo
+  origen?: string; // código del pedido original del recambio o retiro
 };
 
 const esc = (s: string) =>
@@ -51,11 +53,11 @@ export function armarEmail(d: DatosAviso) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
   <tr><td style="background:#eff6ef;padding:20px 28px;border-bottom:3px solid #14934b">
     <span style="font-size:28px;font-weight:900;color:#14934b;letter-spacing:1px">EKONO</span>
-    <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">Nuevo pedido</span>
+    <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">${esc(d.tipo ?? "Nuevo pedido")}</span>
   </td></tr>
   <tr><td style="padding:24px 28px 8px">
     <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
-    <div style="color:#5d6f63;font-size:14px;margin-top:4px">Pendiente de aprobación</div>
+    <div style="color:#5d6f63;font-size:14px;margin-top:4px">Pendiente de aprobación${d.origen ? ` · del pedido ${esc(d.origen)}` : ""}</div>
   </td></tr>
   <tr><td style="padding:12px 28px">
     <div style="background:#eff6ef;border-left:4px solid #14934b;padding:12px 16px">
@@ -95,7 +97,7 @@ export function armarEmail(d: DatosAviso) {
 </table></td></tr></table></body></html>`;
 
   const texto = [
-    `Nuevo pedido ${d.codigo} (pendiente de aprobación)`,
+    `${d.tipo ?? "Nuevo pedido"} ${d.codigo} (pendiente de aprobación)${d.origen ? ` · del pedido ${d.origen}` : ""}`,
     `Cliente: ${d.cliente}${d.cuit ? ` · CUIT ${d.cuit}` : ""}`,
     `Pedido:`,
     ...d.lineas.map((l) => `  • ${l.titulo}${l.detalle ? ` — ${l.detalle}` : ""}`),
@@ -108,7 +110,7 @@ export function armarEmail(d: DatosAviso) {
     `Abrir en el panel: ${panel}`,
   ].join("\n");
 
-  const asunto = `Nuevo pedido ${d.codigo} · ${d.servicio} · ${d.fecha}`;
+  const asunto = `${d.tipo ?? "Nuevo pedido"} ${d.codigo} · ${d.servicio} · ${d.fecha}`;
   return { asunto, html, texto };
 }
 

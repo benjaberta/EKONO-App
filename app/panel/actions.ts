@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { abrirSesion, cerrarSesion, credencialesValidas, exigirSesion } from "@/lib/sesion";
 import { esEstado, type Estado } from "@/lib/panel";
+import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 
 /* ---------- Ingreso ---------- */
 
@@ -68,17 +69,27 @@ export async function cambiarEstado(pedidoId: string, nuevo: Estado, motivo?: st
   if (!esEstado(nuevo)) return { ok: false, error: "Estado inválido." };
   const db = supabaseAdmin();
 
-  const { data: pedido, error } = await db.from("pedidos").select("estado, total_estimado").eq("id", pedidoId).single();
+  const { data: pedido, error } = await db
+    .from("pedidos")
+    .select("estado, total_estimado, tipo, pedido_origen_id, pedido_items(servicio, cantidad)")
+    .eq("id", pedidoId)
+    .single();
   if (error || !pedido) return { ok: false, error: "No se encontró el pedido." };
   if (pedido.estado === nuevo) return { ok: true };
+
+  // "Retirado": un volquete entregado que ya se levantó, o un pedido de retiro que se hizo.
+  if (nuevo === "retirado" && !(pedido.estado === "entregado" || (pedido.tipo === "retiro" && pedido.estado === "entrega_confirmada")))
+    return { ok: false, error: "Solo se puede marcar como retirado lo que ya está entregado." };
+  if (nuevo === "entregado" && pedido.tipo === "retiro") return { ok: false, error: "Un retiro se marca como retirado." };
 
   const aprueba = nuevo === "aprobado_pago_anticipado" || nuevo === "entrega_confirmada";
   if (aprueba && pedido.total_estimado == null) return { ok: false, error: "Cargá el precio de todos los renglones antes de aprobar." };
   if (nuevo === "rechazado" && !motivo?.trim()) return { ok: false, error: "Escribí el motivo del rechazo." };
 
+  const ahora = new Date().toISOString();
   const { error: e1 } = await db
     .from("pedidos")
-    .update({ estado: nuevo, actualizado_en: new Date().toISOString() })
+    .update({ estado: nuevo, actualizado_en: ahora, ...(nuevo === "entregado" ? { entregado_en: ahora } : {}) })
     .eq("id", pedidoId);
   if (e1) return { ok: false, error: "No se pudo cambiar el estado." };
 
@@ -89,7 +100,31 @@ export async function cambiarEstado(pedidoId: string, nuevo: Estado, motivo?: st
     motivo: motivo?.trim().slice(0, 500) || null,
   });
 
+  // Recambio entregado o retiro hecho: los volquetes del pedido original ya no están en la calle.
+  const hecho = (pedido.tipo === "recambio" && nuevo === "entregado") || (pedido.tipo === "retiro" && nuevo === "retirado");
+  if (hecho && pedido.pedido_origen_id) await retirarOrigen(pedido.pedido_origen_id, pedidoId, pedido.tipo, pedido.pedido_items);
+
   revalidatePath("/panel");
   revalidatePath(`/panel/${pedidoId}`);
   return { ok: true };
+}
+
+/**
+ * Marca como retirado el pedido original de un recambio o retiro, si este cubrió todos sus
+ * volquetes. Si fue parcial (ej. 1 de 3), el original queda en obra con una nota en el historial.
+ */
+async function retirarOrigen(origenId: string, pedidoId: string, tipo: string, items: { servicio: string; cantidad: number }[]) {
+  const db = supabaseAdmin();
+  const { data: o } = await db.from("pedidos").select("estado, pedido_items(servicio, cantidad)").eq("id", origenId).single();
+  if (!o || o.estado !== "entregado") return;
+  const { data: hijo } = await db.from("pedidos").select("codigo_publico").eq("id", pedidoId).single();
+
+  const cubiertos = items.filter((i) => i.servicio === "volquete" || i.servicio === "retiro_volquete").reduce((n, i) => n + i.cantidad, 0);
+  const total = volquetesDe(o.pedido_items);
+  const parcial = cubiertos < total;
+  const motivo = `${nombreTipoPedido(tipo)} ${hijo?.codigo_publico ?? ""}${parcial ? ` (${cubiertos} de ${total} volquetes)` : ""}`.trim();
+
+  if (!parcial) await db.from("pedidos").update({ estado: "retirado", actualizado_en: new Date().toISOString() }).eq("id", origenId);
+  await db.from("cambios_estado_pedido").insert({ pedido_id: origenId, estado_anterior: o.estado, estado_nuevo: parcial ? o.estado : "retirado", motivo });
+  revalidatePath(`/panel/${origenId}`);
 }
