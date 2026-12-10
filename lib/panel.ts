@@ -43,6 +43,9 @@ export const NOMBRE_PAGO: Record<string, string> = {
   cuenta_corriente: "Cuenta corriente",
 };
 
+/** Por dónde entró el pedido. */
+export const NOMBRE_ORIGEN: Record<string, string> = { web: "App", whatsapp: "WhatsApp", telefono: "Teléfono", presencial: "En persona" };
+
 export const NOMBRE_HORARIO: Record<string, string> = { todo: "Todo el día", manana: "Mañana", tarde: "Tarde" };
 
 export const pesos = (n: number | null | undefined) =>

@@ -53,7 +53,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
+    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -68,7 +68,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
   );
   const titulo = "font-display text-xs font-extrabold uppercase tracking-widest text-verde";
   const pasos = p.tipo === "retiro" ? PASOS_RETIRO : PASOS;
-  const origen = (p.origen as unknown as { codigo_publico: string } | null)?.codigo_publico;
+  const origen = (p.pedido_origen as unknown as { codigo_publico: string } | null)?.codigo_publico;
 
   // Recambio o retiro: solo con volquetes entregados y sin otro pedido de seguimiento en curso.
   const volquetes = p.estado === "entregado" ? volquetesDe(items) : 0;
