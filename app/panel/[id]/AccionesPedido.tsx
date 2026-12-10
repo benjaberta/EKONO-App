@@ -20,6 +20,8 @@ type PedidoPanel = {
   id: string;
   codigo: string;
   estado: string;
+  tipo: string; // nuevo | recambio | retiro
+  volquetes: number; // volquetes del pedido (para el mensaje de recambio)
   nombre: string;
   whatsapp: string;
   formaPago: string;
@@ -48,7 +50,11 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
     case "entrega_confirmada":
       return `${hola}! Tu pedido ${p.codigo} de EKONO está confirmado para el ${fecha}. Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}). Podés seguirlo acá: ${p.urlCliente}`;
     case "entregado":
-      return `${hola}! Gracias por elegir EKONO. Cuando necesites el retiro o un nuevo servicio, escribinos por acá.`;
+      return p.volquetes > 0
+        ? `${hola}! Ya te dejamos ${p.volquetes === 1 ? "el volquete" : "los volquetes"} de EKONO. Cuando ${p.volquetes === 1 ? "esté lleno" : "estén llenos"}, pedí el recambio o el retiro desde acá: ${p.urlCliente}`
+        : `${hola}! Gracias por elegir EKONO. Cuando necesites un nuevo servicio, escribinos por acá.`;
+    case "retirado":
+      return `${hola}! Ya retiramos ${p.tipo === "retiro" ? "el volquete" : "tu pedido"} de EKONO. ¡Gracias por elegirnos!`;
     case "rechazado":
       return `${hola}, te escribimos de EKONO por tu pedido ${p.codigo}. Lamentablemente no podemos tomarlo para el ${fecha}.`;
     default:
@@ -65,7 +71,7 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [ocupado, startTransition] = useTransition();
 
-  const editable = pedido.estado !== "entregado" && pedido.estado !== "rechazado";
+  const editable = !["entregado", "retirado", "rechazado"].includes(pedido.estado);
   const numero = (s: string) => (s.trim() === "" ? null : Number(s.replace(/\./g, "").replace(",", ".")));
   const totalLocal = items.reduce<number | null>((acc, i) => {
     const v = numero(precios[i.id] ?? "");
@@ -160,10 +166,27 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
             Pago recibido · confirmar entrega
           </button>
         )}
-        {pedido.estado === "entrega_confirmada" && (
-          <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "entregado"), "Pedido marcado como entregado.")} className={`${btn} bg-verde text-white`}>
-            Marcar como entregado
-          </button>
+        {pedido.estado === "entrega_confirmada" &&
+          (pedido.tipo === "retiro" ? (
+            <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "retirado"), "Retiro hecho.")} className={`${btn} bg-verde text-white`}>
+              Marcar como retirado
+            </button>
+          ) : (
+            <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "entregado"), "Pedido marcado como entregado.")} className={`${btn} bg-verde text-white`}>
+              Marcar como entregado
+            </button>
+          ))}
+        {pedido.estado === "entregado" && (
+          <>
+            <p className="text-sm text-suave">
+              {pedido.volquetes > 0
+                ? "El cliente puede pedir el recambio o el retiro desde su enlace. Si ya lo levantaron sin pedido, marcalo acá."
+                : "Cuando se levante, marcalo como retirado."}
+            </p>
+            <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "retirado"), "Marcado como retirado.")} className={`${btn} border-2 border-verde text-verde`}>
+              Marcar como retirado
+            </button>
+          </>
         )}
 
         {editable && !rechazando && (

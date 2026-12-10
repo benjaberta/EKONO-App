@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { estadoInfo, fechaCorta, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { diasDesde, estadoInfo, fechaCorta, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
+import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
 
 export default function PedidoPage({ params }: PageProps<"/panel/[id]">) {
@@ -25,7 +26,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const db = supabaseAdmin();
   const { data: p } = await db
     .from("pedidos")
-    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en)")
+    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado)")
     .eq("id", id)
     .single();
   if (!p) notFound();
@@ -62,6 +63,9 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
     : { data: null };
 
   const info = estadoInfo(p.estado);
+  const origen = p.origen as { id: string; codigo_publico: string } | null;
+  const seguimientos = (p.seguimientos ?? []) as { id: string; codigo_publico: string; tipo: string; estado: string }[];
+  const diasEnObra = p.estado === "entregado" ? diasDesde(p.entregado_en) : null;
   const fila = "flex justify-between gap-4 py-2";
 
   return (
@@ -69,9 +73,32 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
       <Link href={`/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-display text-3xl font-black tracking-wide">{p.codigo_publico}</h1>
+        <h1 className="flex flex-wrap items-center gap-2 font-display text-3xl font-black tracking-wide">
+          {p.codigo_publico}
+          {p.tipo !== "nuevo" && <span className="rounded bg-violet-100 px-2 py-0.5 font-sans text-sm font-bold uppercase tracking-normal text-violet-900">{nombreTipoPedido(p.tipo)}</span>}
+        </h1>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${info.color}`}>{info.titulo}</span>
       </div>
+      {origen && (
+        <p className="mt-1 text-sm">
+          {nombreTipoPedido(p.tipo)} del pedido <Link href={`/panel/${origen.id}`} className="font-semibold text-verde">{origen.codigo_publico}</Link>
+        </p>
+      )}
+      {diasEnObra != null && (
+        <p className="mt-1 text-sm font-semibold">En obra hace {diasEnObra === 0 ? "menos de un día" : diasEnObra === 1 ? "1 día" : `${diasEnObra} días`}</p>
+      )}
+      {seguimientos.length > 0 && (
+        <p className="mt-1 text-sm">
+          Recambios y retiros:{" "}
+          {seguimientos.map((s, i) => (
+            <span key={s.id}>
+              {i > 0 && ", "}
+              <Link href={`/panel/${s.id}`} className="font-semibold text-verde">{s.codigo_publico}</Link>
+              <span className="text-suave"> ({nombreTipoPedido(s.tipo).toLowerCase()} · {estadoInfo(s.estado).titulo.toLowerCase()})</span>
+            </span>
+          ))}
+        </p>
+      )}
       <p className="mt-1 text-sm text-suave">
         Recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
       </p>
@@ -157,6 +184,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             id: p.id,
             codigo: p.codigo_publico,
             estado: p.estado,
+            tipo: p.tipo,
+            volquetes: volquetesDe(items),
             nombre: p.nombre_recibe,
             whatsapp: p.whatsapp,
             formaPago: p.forma_pago,

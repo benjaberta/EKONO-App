@@ -5,13 +5,15 @@ export type Estado =
   | "aprobado_pago_anticipado"
   | "entrega_confirmada"
   | "entregado"
+  | "retirado"
   | "rechazado";
 
 export const ESTADOS: { id: Estado; titulo: string; corto: string; color: string }[] = [
   { id: "pendiente_de_aprobacion", titulo: "Pendiente de aprobación", corto: "Pendientes", color: "bg-amber-100 text-amber-900" },
   { id: "aprobado_pago_anticipado", titulo: "Aprobado · espera pago", corto: "Esperan pago", color: "bg-sky-100 text-sky-900" },
   { id: "entrega_confirmada", titulo: "Entrega confirmada", corto: "A entregar", color: "bg-emerald-100 text-emerald-900" },
-  { id: "entregado", titulo: "Entregado", corto: "Entregados", color: "bg-zinc-200 text-zinc-800" },
+  { id: "entregado", titulo: "Entregado", corto: "En obra", color: "bg-zinc-200 text-zinc-800" },
+  { id: "retirado", titulo: "Retirado", corto: "Retirados", color: "bg-stone-100 text-stone-600" },
   { id: "rechazado", titulo: "Rechazado", corto: "Rechazados", color: "bg-red-100 text-red-900" },
 ];
 
@@ -26,6 +28,7 @@ export const NOMBRE_ITEM: Record<string, string> = {
   tierra_mezcla: "Tierra mezcla",
   bano: "Baño químico",
   movimiento_suelo: "Movimiento de suelo",
+  retiro_volquete: "Retiro de volquete",
 };
 
 /** Ítems que se presupuestan como un trabajo completo (precio total, no por unidad). */
@@ -49,3 +52,7 @@ export const fechaCorta = (iso: string) => {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
 };
+
+/** Días enteros desde una fecha (para "en obra hace N días"). Se calcula en cada pedido al panel. */
+export const diasDesde = (iso: string | null | undefined) =>
+  iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)) : null;

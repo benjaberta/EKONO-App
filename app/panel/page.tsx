@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { cantidadItem, ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { cantidadItem, diasDesde, ESTADOS, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
 
 export default function PanelPage({ searchParams }: PageProps<"/panel">) {
@@ -26,6 +27,8 @@ type Fila = {
   creado_en: string;
   comprobante_subido_en: string | null;
   lo_antes_posible: boolean;
+  tipo: string;
+  entregado_en: string | null;
   pedido_items: { servicio: string; cantidad: number }[];
 };
 
@@ -38,9 +41,13 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const [{ data, error }, conteos] = await Promise.all([
     db
       .from("pedidos")
-      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, pedido_items(servicio, cantidad)")
+      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, tipo, entregado_en, pedido_items(servicio, cantidad)")
       .eq("estado", filtro)
-      .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : "creado_en", { ascending: filtro === "entrega_confirmada" })
+      // A entregar: por fecha. En obra: los que llevan más días primero. El resto: lo último arriba.
+      .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : filtro === "entregado" ? "entregado_en" : "creado_en", {
+        ascending: filtro === "entrega_confirmada" || filtro === "entregado",
+        nullsFirst: true,
+      })
       .limit(200),
     Promise.all(
       ESTADOS.map(async (e) => {
@@ -51,6 +58,8 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   ]);
   const cuenta = Object.fromEntries(conteos);
   const pedidos = (data ?? []) as Fila[];
+  const volquetesEnObra = filtro === "entregado" ? pedidos.reduce((n, p) => n + volquetesDe(p.pedido_items), 0) : 0;
+  const dias = diasDesde;
 
   return (
     <>
@@ -87,6 +96,12 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         </p>
       )}
 
+      {volquetesEnObra > 0 && (
+        <p className="mt-4 rounded-xl bg-white px-4 py-3 font-semibold">
+          {volquetesEnObra} {volquetesEnObra === 1 ? "volquete" : "volquetes"} en obra
+        </p>
+      )}
+
       <ul className="mt-4 space-y-3">
         {pedidos.map((p) => (
           <li key={p.id}>
@@ -95,12 +110,25 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
               className="block rounded-2xl border border-borde bg-white p-4 transition hover:border-verde/60 hover:shadow-sm"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
+                <span className="flex items-center gap-2">
+                  <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
+                  {p.tipo !== "nuevo" && (
+                    <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold uppercase text-violet-900">{nombreTipoPedido(p.tipo)}</span>
+                  )}
+                </span>
                 <span className="flex items-center gap-2 text-sm text-suave">
                   {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && (
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Comprobante ✓</span>
                   )}
-                  {p.lo_antes_posible ? <span className="font-semibold text-red-800">Lo antes posible</span> : <>Entrega {fechaCorta(p.fecha_solicitada)}</>}
+                  {p.estado === "entregado" && p.entregado_en ? (
+                    <span className={(dias(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
+                      En obra hace {dias(p.entregado_en) === 1 ? "1 día" : `${dias(p.entregado_en)} días`}
+                    </span>
+                  ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
+                    <span className="font-semibold text-red-800">Lo antes posible</span>
+                  ) : (
+                    <>{p.tipo === "retiro" ? "Retiro" : "Entrega"} {fechaCorta(p.fecha_solicitada)}</>
+                  )}
                 </span>
               </div>
               <p className="mt-1 font-semibold">

@@ -1,20 +1,14 @@
 "use server";
 
-import { randomInt } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreCarga, nombreServicios, nombreHorario, nombrePago, nombreTierra, lineasPedido, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
+import { codigoPublico } from "@/lib/codigo";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
 
 const PASOS = ["servicio", "detalle", "direccion", "fecha", "pago"];
 const ERROR_GENERICO = "No pudimos guardar el pedido. Probá de nuevo o escribinos por WhatsApp.";
-
-/** Código corto para que el cliente identifique su pedido, ej. EK-7KQ4MZ. */
-function codigoPublico() {
-  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O ni 1/I
-  return "EK-" + Array.from({ length: 6 }, () => abc[randomInt(abc.length)]).join("");
-}
 
 // Todos los renglones llevan las mismas columnas: en un insert de varias filas,
 // supabase-js completa con null las que falten.
