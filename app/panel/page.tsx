@@ -68,10 +68,10 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   return (
     <>
       <ActualizarSolo nuevos={nuevos ?? 0} />
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-extrabold uppercase">Pedidos</h1>
-        <div className="flex items-center gap-4">
-          <Link href="/panel/nuevo" className="rounded-xl bg-verde px-4 py-2.5 font-display text-sm font-extrabold uppercase tracking-wide text-white">
+        <div className="flex w-full items-center gap-4 sm:w-auto">
+          <Link href="/panel/nuevo" className="flex-1 rounded-xl bg-verde px-4 py-3 text-center font-display text-sm font-extrabold uppercase tracking-wide text-white sm:flex-none sm:py-2.5">
             + Cargar pedido
           </Link>
           <form action={salir}>
@@ -80,7 +80,8 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         </div>
       </div>
 
-      <nav aria-label="Filtrar por estado" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-2">
+      {/* En el celular las pestañas van en grilla, todas a la vista; en la compu, en fila. */}
+      <nav aria-label="Filtrar por estado" className="mt-4 grid grid-cols-3 gap-2 pb-2 sm:flex sm:flex-wrap">
         {ESTADOS.map((e) => {
           const activo = e.id === filtro;
           return (
@@ -88,11 +89,12 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
               key={e.id}
               href={`/panel?estado=${e.id}`}
               aria-current={activo ? "page" : undefined}
-              className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+              className={`rounded-xl border px-1 py-2 text-center text-[13px] font-semibold leading-tight transition sm:rounded-full sm:px-4 sm:text-sm ${
                 activo ? "border-verde bg-verde text-white" : "border-borde bg-white hover:border-verde/50"
               }`}
             >
-              {e.corto} <span className={activo ? "text-white/80" : "text-suave"}>{cuenta[e.id]}</span>
+              <span className="block whitespace-nowrap sm:inline">{e.corto}</span>{" "}
+              <span className={`text-base sm:text-sm ${activo ? "text-white/80" : "text-suave"}`}>{cuenta[e.id]}</span>
             </Link>
           );
         })}
