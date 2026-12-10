@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
 export const COOKIE = "ekono_panel";
 const DURACION_S = 60 * 60 * 24 * 7; // 7 días
@@ -55,6 +56,8 @@ export async function haySesion() {
   const valor = (await cookies()).get(COOKIE)?.value;
   if (!k || !valor) return false;
   const [vence, firma] = valor.split(".");
+  // La hora se lee en cada pedido, nunca en una versión pre-armada de la página.
+  await connection();
   if (!vence || !firma || Number(vence) < Date.now() / 1000) return false;
   return iguales(firma, firmar(vence, k));
 }
