@@ -4,10 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Campo, inputCls, InputFecha, Opciones } from "@/components/Formulario";
 import { type SolicitudRecambio, TIPOS_SEGUIMIENTO, type TipoSeguimiento, validarRecambio } from "@/lib/recambio";
+import { pesos } from "@/lib/panel";
 import { pedirRecambio } from "../recambio";
 
 /** Botones "Recambio" / "Retiro" en la página de un pedido con volquetes entregados. */
-export default function PedirRecambio({ codigo, volquetes }: { codigo: string; volquetes: number }) {
+export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: string; volquetes: number; precio: number | null }) {
   const router = useRouter();
   const [s, setS] = useState<SolicitudRecambio>({ tipo: "recambio", cantidad: volquetes, loAntesPosible: true, fecha: "", comentario: "" });
   const [abierto, setAbierto] = useState(false);
@@ -84,6 +85,13 @@ export default function PedirRecambio({ codigo, volquetes }: { codigo: string; v
         <textarea id="comentario" rows={2} maxLength={500} value={s.comentario} onChange={(e) => set("comentario", e.target.value)}
           placeholder={s.tipo === "recambio" ? "Ej.: ahora va con ramas" : "Ej.: está en el fondo del terreno"} className={inputCls()} />
       </Campo>
+
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-aviso px-4 py-3">
+        <span className="font-bold">Precio</span>
+        <span className="text-right font-display font-extrabold text-verde">
+          {s.tipo === "recambio" && precio != null ? pesos(precio * s.cantidad) : "Lo confirma EKONO"}
+        </span>
+      </div>
 
       {error && <p role="alert" className="text-sm text-error">{error}</p>}
 

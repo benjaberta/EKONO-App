@@ -1,11 +1,13 @@
 import PedidoWizard from "@/components/PedidoWizard";
 import Contactos from "@/components/Contactos";
 import Logo from "@/components/Logo";
+import { preciosPublicos } from "@/lib/tarifas";
 
-export default function Home() {
+export default async function Home() {
   // Teléfonos de contacto: se leen en el servidor desde .env.local / Vercel.
   const tel = process.env.EKONO_TEL ?? "";
   const wapp = process.env.EKONO_WAPP ?? "";
+  const precios = await preciosPublicos();
 
   return (
     <div className="md:flex md:min-h-dvh md:items-center md:justify-center md:gap-16 md:p-10">
@@ -29,7 +31,7 @@ export default function Home() {
         </div>
       </aside>
       <div className="md:w-[440px] md:shrink-0">
-        <PedidoWizard tel={tel} wapp={wapp} pie={<Contactos tel={tel} wapp={wapp} />} />
+        <PedidoWizard tel={tel} wapp={wapp} precios={precios} pie={<Contactos tel={tel} wapp={wapp} />} />
       </div>
     </div>
   );

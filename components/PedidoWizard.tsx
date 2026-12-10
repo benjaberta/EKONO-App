@@ -6,6 +6,8 @@ import Link from "next/link";
 import Logo from "@/components/Logo";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
+import type { PreciosPublicos } from "@/lib/tarifas";
+import { pesos } from "@/lib/panel";
 import { Campo, fechaLarga, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
@@ -30,7 +32,7 @@ import {
   MAX_M2,
 } from "@/lib/pedido";
 
-type Props = { tel: string; wapp: string; pie?: React.ReactNode };
+type Props = { tel: string; wapp: string; precios?: PreciosPublicos; pie?: React.ReactNode };
 type PasoId = "servicio" | "detalle" | "direccion" | "fecha" | "pago" | "resumen";
 
 
@@ -60,7 +62,7 @@ function guardarRecordados(p: Pedido) {
 }
 
 
-export default function PedidoWizard({ tel, wapp, pie }: Props) {
+export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [p, setP] = useState<Pedido>(pedidoVacio);
   const [paso, setPaso] = useState<PasoId>("servicio");
   const [errores, setErrores] = useState<Record<string, string>>({});
@@ -236,7 +238,9 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
           <Multiple
             nombre="Servicios"
             elegidos={p.servicios}
-            opciones={SERVICIOS}
+            opciones={SERVICIOS.map((s) =>
+              s.id === "volquete" && precios?.volquete ? { ...s, precio: `Particulares: ${pesos(precios.volquete)}` } : s,
+            )}
             onAlternar={alternar}
             error={errores.servicio}
           />
@@ -469,7 +473,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
       )}
 
       {paso === "resumen" && (
-        <Seccion titulo="Revisá tu pedido" sub="Si está todo bien, envialo. EKONO lo revisa y te confirma el precio." tituloRef={tituloRef}>
+        <Seccion titulo="Revisá tu pedido" sub="Si está todo bien, envialo. EKONO lo revisa y te confirma por WhatsApp." tituloRef={tituloRef}>
           <div className="flex items-start justify-between rounded-r-xl border-l-4 border-verde bg-aviso px-4 py-3">
             <div>
               <p className="font-display text-[0.7rem] font-extrabold uppercase tracking-widest text-verde">Cliente</p>
@@ -499,10 +503,7 @@ export default function PedidoWizard({ tel, wapp, pie }: Props) {
             <Fila t="Recibe" v={`${p.nombre} · ${p.whatsapp}`} irA={() => irA("fecha")} />
             <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
           </dl>
-          <div className="flex items-center justify-between rounded-xl bg-aviso px-4 py-3">
-            <span className="font-bold">Precio</span>
-            <span className="font-display font-extrabold text-verde">Lo confirma EKONO</span>
-          </div>
+          <PrecioResumen p={p} volquete={precios?.volquete ?? null} />
           {envio && !envio.ok && (
             <p role="alert" className="rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
               {envio.msg}
@@ -623,7 +624,7 @@ function Multiple<T extends string>({
 }: {
   nombre: string;
   elegidos: T[];
-  opciones: { id: T; titulo: string; desc?: string }[];
+  opciones: { id: T; titulo: string; desc?: string; precio?: string }[];
   onAlternar: (v: T) => void;
   error?: string;
 }) {
@@ -658,6 +659,7 @@ function Multiple<T extends string>({
               <span>
                 <span className="block text-lg font-semibold">{o.titulo}</span>
                 {o.desc && <span className="mt-1 block text-[0.95rem] text-suave">{o.desc}</span>}
+                {o.precio && <span className="mt-1.5 block text-[0.95rem] font-semibold text-verde">{o.precio}</span>}
               </span>
             </button>
           );
@@ -767,3 +769,30 @@ function Fila({ t, v, irA }: { t: string; v: string; irA: () => void }) {
   );
 }
 
+
+/**
+ * Precio en el resumen. Particular con volquete: se muestra la tarifa (en San Francisco).
+ * Lo demás (otros servicios, empresas, fuera de la ciudad) lo confirma EKONO.
+ */
+function PrecioResumen({ p, volquete }: { p: Pedido; volquete: number | null }) {
+  const conPrecio = p.tipoCliente === "particular" && p.servicios.includes("volquete") && volquete != null;
+  const soloVolquete = p.servicios.length === 1;
+  const fuera = !p.esSanFrancisco;
+  return (
+    <div className="rounded-xl bg-aviso px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-bold">{conPrecio && !soloVolquete ? "Volquete" : "Precio"}</span>
+        <span className="text-right font-display font-extrabold text-verde">
+          {conPrecio ? pesos(volquete) : p.tipoCliente === "empresa" ? "Tarifa de tu empresa" : "Lo confirma EKONO"}
+        </span>
+      </div>
+      {conPrecio && (!soloVolquete || fuera) && (
+        <p className="mt-1 text-sm text-texto/70">
+          {[!soloVolquete && "El resto del pedido te lo confirma EKONO.", fuera && "Es el precio en San Francisco: fuera de la ciudad EKONO te confirma el costo."]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      )}
+    </div>
+  );
+}
