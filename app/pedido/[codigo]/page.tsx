@@ -8,6 +8,7 @@ import { enlaceWhatsapp } from "@/lib/empresa";
 import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
 import { nombreTipoPedido, SEGUIMIENTO_ABIERTO, volquetesDe } from "@/lib/recambio";
+import { preciosPublicos } from "@/lib/tarifas";
 import PedirRecambio from "./PedirRecambio";
 import SubirComprobante from "./SubirComprobante";
 
@@ -52,7 +53,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
+    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -150,7 +151,12 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
             <span className="mt-0.5 block text-sm text-verde">Ver cómo va →</span>
           </Link>
         ) : (
-          <PedirRecambio codigo={p.codigo_publico} volquetes={volquetes} />
+          <PedirRecambio
+            codigo={p.codigo_publico}
+            volquetes={volquetes}
+            // Precio del recambio a la vista solo para particulares en San Francisco (igual que al pedir).
+            precio={p.tipo_cliente === "particular" && p.es_en_san_francisco ? (await preciosPublicos()).volquete : null}
+          />
         ))}
 
       {wapp && (
