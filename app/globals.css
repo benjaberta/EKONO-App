@@ -26,18 +26,10 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* En iPhone (Safari) el campo de fecha tiene un ancho mínimo propio y se sale de
-   la pantalla: se le saca el estilo nativo para que respete el ancho del contenedor. */
+/* El campo de fecha real va invisible encima de una caja propia (ver InputFecha):
+   sin estilo nativo para que en iPhone no imponga su propio ancho. */
 input[type="date"] {
-  display: block;
-  width: 100%;
   min-width: 0;
-  max-width: 100%;
-  min-height: 3.5rem;
   -webkit-appearance: none;
   appearance: none;
-}
-input[type="date"]::-webkit-date-and-time-value {
-  text-align: left;
-  margin: 0;
 }

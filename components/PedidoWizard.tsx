@@ -5,7 +5,7 @@ import { crearPedido } from "@/app/actions";
 import Link from "next/link";
 import Logo from "@/components/Logo";
 import { enlaceWhatsapp } from "@/lib/empresa";
-import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
+import { IconoAtras, IconoCalendario, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import {
   type Pedido,
   pedidoVacio,
@@ -758,9 +758,36 @@ function InputFecha({ value, onChange, invalido }: { value: string; onChange: (v
   useEffect(() => {
     if (ref.current) ref.current.min = hoyAR();
   }, []);
+  // El calendario nativo de iPhone se sale de la pantalla y muestra la fecha en inglés.
+  // Por eso el campo real queda invisible encima de una caja propia: al tocarla se abre
+  // el calendario del celular, y la fecha elegida se muestra en castellano.
+  const texto = value ? fechaLarga(value) : "";
   return (
-    <input ref={ref} id="fecha" type="date" className={inputCls(invalido ? "x" : undefined)} value={value}
-      aria-invalid={invalido} onChange={(e) => onChange(e.target.value)} />
+    <div className="relative">
+      <input
+        ref={ref}
+        id="fecha"
+        type="date"
+        value={value}
+        aria-invalid={invalido}
+        onChange={(e) => onChange(e.target.value)}
+        onClick={() => {
+          try {
+            ref.current?.showPicker?.();
+          } catch {
+            // Algunos navegadores no lo permiten: igual abren el calendario al tocar.
+          }
+        }}
+        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+      />
+      <div
+        aria-hidden
+        className={`${inputCls(invalido ? "x" : undefined)} flex items-center justify-between gap-3 peer-focus:border-verde peer-focus:ring-2 peer-focus:ring-verde/20`}
+      >
+        <span className={texto ? "first-letter:uppercase" : "text-suave/70"}>{texto || "Elegí el día"}</span>
+        <IconoCalendario className="h-5 w-5 shrink-0 text-verde" />
+      </div>
+    </div>
   );
 }
 

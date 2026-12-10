@@ -52,3 +52,20 @@ export const IconoAtras = (p: P) => (
     <path d="M5 12l6-6" />
   </Base>
 );
+
+export const IconoInstagram = (p: P) => (
+  <Base {...p}>
+    <path d="M4 8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4z" />
+    <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0-6 0" />
+    <path d="M16.5 7.5v.01" />
+  </Base>
+);
+
+export const IconoCalendario = (p: P) => (
+  <Base {...p}>
+    <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-12a2 2 0 0 1-2-2z" />
+    <path d="M16 3v4" />
+    <path d="M8 3v4" />
+    <path d="M4 11h16" />
+  </Base>
+);
