@@ -122,7 +122,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                   )}
                   {p.estado === "entregado" && p.entregado_en ? (
                     <span className={(dias(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
-                      En obra hace {dias(p.entregado_en) === 1 ? "1 día" : `${dias(p.entregado_en)} días`}
+                      {dias(p.entregado_en) === 0 ? "En obra desde hoy" : `En obra hace ${dias(p.entregado_en) === 1 ? "1 día" : `${dias(p.entregado_en)} días`}`}
                     </span>
                   ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
                     <span className="font-semibold text-red-800">Lo antes posible</span>
