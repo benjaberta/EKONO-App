@@ -25,13 +25,22 @@ function iguales(a: string, b: string) {
   return timingSafeEqual(ha, hb);
 }
 
-export function credencialesValidas(usuario: string, password: string) {
-  const u = process.env.PANEL_USER, p = process.env.PANEL_PASSWORD;
+function coinciden(usuario: string, password: string, u: string | undefined, p: string | undefined) {
   if (!u || !p) return false;
   // Comparar ambas siempre (sin cortocircuito) para no filtrar información por tiempos.
   const okU = iguales(usuario, u);
   const okP = iguales(password, p);
   return okU && okP;
+}
+
+export function credencialesValidas(usuario: string, password: string) {
+  if (coinciden(usuario, password, process.env.PANEL_USER, process.env.PANEL_PASSWORD)) return true;
+  // Usuario de prueba (PANEL_PRUEBA_USER / PANEL_PRUEBA_PASSWORD en .env.local): solo sirve con
+  // `next dev` en la compu de desarrollo. En la app publicada NODE_ENV es "production" y se ignora.
+  return (
+    process.env.NODE_ENV === "development" &&
+    coinciden(usuario, password, process.env.PANEL_PRUEBA_USER, process.env.PANEL_PRUEBA_PASSWORD)
+  );
 }
 
 export async function abrirSesion() {
