@@ -4,6 +4,16 @@ import Logo from "@/components/Logo";
 
 export const metadata: Metadata = {
   title: "Panel EKONO",
+  // Uso interno: al compartir el enlace no tiene que verse como la app de pedidos.
+  description: "Panel interno de EKONO: pedidos, precios, entregas y hojas de ruta. Acceso solo para el equipo.",
+  openGraph: {
+    type: "website",
+    locale: "es_AR",
+    siteName: "EKONO",
+    url: "/panel",
+    title: "Panel EKONO",
+    description: "Panel interno de EKONO: pedidos, precios, entregas y hojas de ruta. Acceso solo para el equipo.",
+  },
   robots: { index: false, follow: false },
   // Se instala como app aparte, que abre directo en la lista de pedidos.
   manifest: "/panel/manifest.webmanifest",
@@ -19,8 +29,12 @@ export default function PanelLayout({ children }: LayoutProps<"/panel">) {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
           <Link href="/panel" className="flex items-center gap-3">
             <Logo className="h-9 w-auto" />
-            <span className="font-display text-sm font-extrabold uppercase tracking-widest text-white/85">Panel</span>
+            <span className="hidden font-display text-sm font-extrabold uppercase tracking-widest text-white/85 sm:inline">Panel</span>
           </Link>
+          <nav aria-label="Secciones del panel" className="flex items-center gap-1 whitespace-nowrap text-sm font-semibold">
+            <Link href="/panel" className="rounded-lg px-3 py-2 hover:bg-white/10">Pedidos</Link>
+            <Link href="/panel/rutas" className="rounded-lg px-3 py-2 hover:bg-white/10">Hojas de ruta</Link>
+          </nav>
         </div>
       </header>
       <div className="mx-auto max-w-5xl px-4 py-6">{children}</div>
