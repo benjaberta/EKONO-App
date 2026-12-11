@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "EKONO — Soluciones para la construcción",
     short_name: "EKONO",
-    description: "Soluciones integrales para la construcción: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Pedí desde el celular.",
+    description: "Soluciones integrales para la construcción: volquetes, obradores, baños químicos, tierra y movimiento de suelo. Hacé tu pedido online.",
     lang: "es-AR",
     start_url: "/",
     scope: "/",
