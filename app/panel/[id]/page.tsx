@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { diasDesde, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
@@ -144,6 +144,12 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
                 </dd>
               </div>
               <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
+              {p.cobrado_monto != null && (
+                <div className={fila}><dt className="text-suave">Cobró el chofer</dt><dd className="text-right font-semibold">{pesos(Number(p.cobrado_monto))} en efectivo</dd></div>
+              )}
+              {p.problema && p.estado === "entrega_confirmada" && (
+                <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">⚠ No se pudo — {p.problema}</div>
+              )}
             </dl>
             <a
               href={`https://www.google.com/maps/search/?api=1&query=${p.latitud != null && p.longitud != null ? `${p.latitud},${p.longitud}` : encodeURIComponent(`${p.direccion}, ${p.localidad ?? "San Francisco"}, Córdoba`)}`}

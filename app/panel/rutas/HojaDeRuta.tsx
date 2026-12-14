@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { NOMBRE_ITEM, fechaCorta, waCliente } from "@/lib/panel";
+import { NOMBRE_ITEM, fechaCorta, pesos, waCliente } from "@/lib/panel";
 import { ACCION, cobro, mapaParada, textoAgregado, textoHoja, type Parada } from "@/lib/rutas";
 import { asignarPedido, guardarDotacion, moverParada, quitarDeRuta } from "./actions";
 
@@ -114,7 +114,15 @@ function Encabezado({ p }: { p: Parada }) {
         <a href={mapaParada(p)} target="_blank" rel="noreferrer" className="underline decoration-borde underline-offset-2">{p.direccion}{p.localidad ? `, ${p.localidad}` : ""}</a>
         <span className="text-suave"> · {p.nombre}</span>
       </p>
-      <p className="mt-0.5 text-xs text-suave">{cobro(p)}</p>
+      {hecha(p) ? (
+        <p className="mt-0.5 text-xs font-semibold text-emerald-800">
+          {p.tipo === "retiro" ? "Retirado" : "Entregado"}
+          {p.formaPago === "efectivo" ? (p.cobrado != null ? ` · cobró ${pesos(p.cobrado)}` : " · no cobró") : ""}
+        </p>
+      ) : (
+        <p className="mt-0.5 text-xs text-suave">{cobro(p)}</p>
+      )}
+      {p.problema && !hecha(p) && <p className="mt-1 rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-800">⚠ No se pudo — {p.problema}</p>}
     </div>
   );
 }

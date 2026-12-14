@@ -13,8 +13,8 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  // El panel tiene datos de clientes: no se guarda en el celular, siempre va a la red.
-  if (url.pathname.startsWith("/panel")) return;
+  // El panel y la app del chofer tienen datos de clientes: no se guardan en el celular, siempre van a la red.
+  if (url.pathname.startsWith("/panel") || url.pathname.startsWith("/chofer")) return;
   if (req.mode === "navigate") {
     e.respondWith(
       fetch(req)

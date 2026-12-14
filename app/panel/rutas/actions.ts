@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { soloDigitos } from "@/lib/pedido";
+import { codigoLegible, codigoNuevo, hashAcceso } from "@/lib/chofer";
+import { urlBase } from "@/lib/url";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,6 +47,24 @@ export async function guardarChofer(c: { id?: string; nombre: string; whatsapp: 
   if (error) return { ok: false, error: "No se pudo guardar el chofer." };
   revalidatePath("/panel/rutas/choferes");
   return listo();
+}
+
+/**
+ * Acceso nuevo a la app del chofer. Devuelve el enlace y el código para mandárselo por WhatsApp;
+ * el acceso anterior deja de funcionar (sirve si cambia o pierde el celular).
+ */
+export async function nuevoAcceso(choferId: string): Promise<{ ok: true; url: string; codigo: string } | { ok: false; error: string }> {
+  await exigirSesion();
+  if (!UUID.test(choferId)) return { ok: false, error: "Datos inválidos." };
+  const codigo = codigoNuevo();
+  const { error } = await supabaseAdmin()
+    .from("choferes")
+    .update({ acceso_hash: hashAcceso(codigo), acceso_creado_en: new Date().toISOString() })
+    .eq("id", choferId)
+    .eq("activo", true);
+  if (error) return { ok: false, error: "No se pudo crear el acceso." };
+  revalidatePath("/panel/rutas/choferes");
+  return { ok: true, url: `${urlBase()}/chofer/acceso/${codigo}`, codigo: codigoLegible(codigo) };
 }
 
 /* ---------- Quién va en cada camión ese día ---------- */
