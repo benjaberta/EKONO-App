@@ -87,7 +87,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
         </p>
       )}
       {diasEnObra != null && (
-        <p className="mt-1 text-sm font-semibold">{diasEnObra === 0 ? "En obra desde hoy" : `En obra hace ${diasEnObra === 1 ? "1 día" : `${diasEnObra} días`}`}</p>
+        <p className="mt-1 text-sm font-semibold">{diasEnObra === 0 ? "Entregado hoy" : `Entregado hace ${diasEnObra === 1 ? "1 día" : `${diasEnObra} días`}`}</p>
       )}
       {seguimientos.length > 0 && (
         <p className="mt-1 text-sm">
