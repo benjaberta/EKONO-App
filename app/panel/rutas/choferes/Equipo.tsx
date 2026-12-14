@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { guardarCamion, guardarChofer } from "../actions";
+import { guardarCamion, guardarChofer, nuevoAcceso } from "../actions";
+import { fechaCorta, waCliente } from "@/lib/panel";
 
 type Camion = { id: string; nombre: string; activo: boolean };
-type Chofer = { id: string; nombre: string; whatsapp: string; camionHabitualId: string | null; activo: boolean };
+type Chofer = { id: string; nombre: string; whatsapp: string; camionHabitualId: string | null; activo: boolean; accesoDesde?: string | null };
 
 const input = "w-full rounded-lg border border-borde bg-white px-3 py-2.5 text-base";
 const caja = "rounded-2xl border border-borde bg-white p-4 sm:p-5";
@@ -108,6 +109,50 @@ function FilaChofer({ c, camiones, onGuardar, pendiente }: { c: Chofer; camiones
         </button>
         {cambio && <button type="button" disabled={pendiente} onClick={() => onGuardar(x)} className={boton}>Guardar</button>}
       </div>
+      {c.activo && <Acceso c={c} />}
     </li>
+  );
+}
+
+/** Acceso a la app del chofer: genera un enlace personal y lo manda por WhatsApp. */
+function Acceso({ c }: { c: Chofer }) {
+  const [nuevo, setNuevo] = useState<{ url: string; codigo: string } | null>(null);
+  const [error, setError] = useState("");
+  const [pendiente, empezar] = useTransition();
+  const generar = () => {
+    if (c.accesoDesde && !confirm(`El acceso que tiene ${c.nombre} ahora va a dejar de funcionar. ¿Seguro?`)) return;
+    empezar(async () => {
+      setError("");
+      const r = await nuevoAcceso(c.id);
+      if (r.ok) setNuevo({ url: r.url, codigo: r.codigo });
+      else setError(r.error);
+    });
+  };
+  const mensaje = nuevo
+    ? `Hola ${c.nombre}! Este es tu acceso a *EKONO Chofer*, donde vas a ver tu hoja de ruta del día:\n\n${nuevo.url}\n\n1. Abrilo desde el celular.\n2. Tocá Compartir → "Agregar a pantalla de inicio" (en Android: "Instalar app").\n\nSi te pide código: ${nuevo.codigo}\nNo lo compartas: es tu acceso personal.`
+    : "";
+  return (
+    <div className="rounded-xl bg-[#f5f8f5] p-3 text-sm sm:col-span-2">
+      {nuevo ? (
+        <div className="space-y-2">
+          <p>
+            Acceso nuevo listo. Código: <strong className="font-mono tracking-wider">{nuevo.codigo}</strong>
+          </p>
+          <a href={`https://wa.me/${waCliente(c.whatsapp)}?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noreferrer" className="inline-block rounded-lg bg-verde px-4 py-2 font-bold text-white">
+            Mandárselo por WhatsApp
+          </a>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-suave">
+            App del chofer: {c.accesoDesde ? <>acceso enviado el {fechaCorta(c.accesoDesde)}</> : "todavía sin acceso"}
+          </span>
+          <button type="button" disabled={pendiente} onClick={generar} className="font-semibold text-verde">
+            {c.accesoDesde ? "Nuevo acceso" : "Mandar acceso"}
+          </button>
+        </div>
+      )}
+      {error && <p role="alert" className="mt-1 font-semibold text-red-700">{error}</p>}
+    </div>
   );
 }

@@ -16,7 +16,7 @@ export default function RutasPage({ searchParams }: PageProps<"/panel/rutas">) {
 }
 
 const CAMPOS =
-  "id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, fecha_solicitada, lo_antes_posible, camion_id, ruta_fecha, ruta_orden, pedido_items(servicio, descripcion, cantidad)";
+  "id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, fecha_solicitada, lo_antes_posible, camion_id, ruta_fecha, ruta_orden, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad)";
 
 type Fila = {
   id: string;
@@ -40,6 +40,8 @@ type Fila = {
   camion_id: string | null;
   ruta_fecha: string | null;
   ruta_orden: number | null;
+  cobrado_monto: number | null;
+  problema: string | null;
   pedido_items: { servicio: string; descripcion: string | null; cantidad: number }[];
 };
 
@@ -60,6 +62,8 @@ const aParada = (f: Fila): Parada => ({
   total: f.total_estimado,
   horario: f.horario,
   items: f.pedido_items.map((i) => ({ servicio: i.servicio, descripcion: i.descripcion ?? "", cantidad: i.cantidad })),
+  cobrado: f.cobrado_monto == null ? null : Number(f.cobrado_monto),
+  problema: f.problema,
 });
 
 async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rutas">["searchParams"] }) {

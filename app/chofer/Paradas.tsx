@@ -1,0 +1,172 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { NOMBRE_ITEM, NOMBRE_HORARIO, pesos, waCliente } from "@/lib/panel";
+import { ACCION, mapaParada, type Parada } from "@/lib/rutas";
+import { marcarHecha, reportarProblema } from "./actions";
+
+export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null };
+
+const COLOR: Record<string, string> = {
+  nuevo: "bg-emerald-100 text-emerald-900",
+  recambio: "bg-sky-100 text-sky-900",
+  retiro: "bg-amber-100 text-amber-900",
+};
+const hecha = (p: Parada) => p.estado === "entregado" || p.estado === "retirado";
+const MOTIVOS = ["No había nadie", "El acceso estaba cerrado", "No había lugar", "El cliente lo canceló"];
+
+export default function Paradas({ paradas, soloVer }: { paradas: ParadaChofer[]; soloVer: boolean }) {
+  const hechas = paradas.filter(hecha).length;
+  if (!paradas.length)
+    return <p className="rounded-2xl border border-dashed border-borde bg-white p-5 text-center text-suave">{soloVer ? "Todavía no hay paradas para mañana." : "No tenés paradas por ahora. Si te agregan alguna, aparece acá sola."}</p>;
+  return (
+    <div className="space-y-3">
+      {!soloVer && (
+        <div>
+          <div className="flex justify-between text-sm font-semibold">
+            <span>{hechas === paradas.length ? "¡Terminaste! 🎉" : `Hechas ${hechas} de ${paradas.length}`}</span>
+          </div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-white">
+            <div className="h-full rounded-full bg-verde transition-all" style={{ width: `${(hechas / paradas.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
+      <ol className="space-y-3">
+        {paradas.map((p, i) => (
+          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Tarjeta({ p, n, soloVer }: { p: ParadaChofer; n: number; soloVer: boolean }) {
+  const router = useRouter();
+  const [pendiente, empezar] = useTransition();
+  const [paso, setPaso] = useState<"" | "cobro" | "problema">("");
+  const [monto, setMonto] = useState(p.total != null ? String(p.total) : "");
+  const [motivo, setMotivo] = useState("");
+  const [error, setError] = useState("");
+  const listo = hecha(p);
+  const efectivo = p.formaPago === "efectivo";
+  const verbo = p.tipo === "retiro" ? "Retirado" : "Entregado";
+
+  const correr = (f: () => Promise<{ ok: boolean; error?: string }>) =>
+    empezar(async () => {
+      setError("");
+      const r = await f();
+      if (!r.ok) setError(r.error ?? "No se pudo guardar.");
+      else setPaso("");
+      router.refresh();
+    });
+
+  const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
+  const boton = "flex-1 whitespace-nowrap rounded-xl border border-borde bg-white px-2 py-3 text-center text-sm font-bold";
+
+  return (
+    <li className={`rounded-2xl border bg-white p-4 ${listo ? "border-emerald-200 opacity-75" : p.problema ? "border-red-300" : "border-borde"}`}>
+      <div className="flex items-start gap-3">
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ${listo ? "bg-verde text-white" : "bg-[#f5f8f5]"}`}>{listo ? "✓" : n}</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold tracking-wide ${COLOR[p.tipo] ?? COLOR.nuevo}`}>{ACCION[p.tipo] ?? "ENTREGA"}</span>
+            <span className="font-bold">{que}</span>
+          </div>
+          <p className="mt-1 text-lg font-semibold leading-snug">{p.direccion}{p.localidad && p.localidad !== "San Francisco" ? `, ${p.localidad}` : ""}</p>
+          {p.indicaciones && <p className="text-sm">{p.indicaciones}</p>}
+          <p className="mt-1 text-sm text-suave">
+            {p.nombre}
+            {p.ubicacionVolquete ? ` · ${p.ubicacionVolquete === "calle" ? "en la calle" : "adentro del terreno"}` : ""}
+            {p.horario !== "todo" && NOMBRE_HORARIO[p.horario] ? ` · ${NOMBRE_HORARIO[p.horario].toLowerCase()}` : ""}
+          </p>
+          {listo ? (
+            <p className="mt-2 rounded-lg bg-[#f5f8f5] px-3 py-2 text-sm font-bold text-suave">
+              {efectivo ? (p.cobrado != null ? `Cobraste ${pesos(p.cobrado)}` : "No cobraste") : `${verbo} ✓`}
+            </p>
+          ) : efectivo ? (
+            <div className="mt-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-amber-950">
+              <p className="text-xs font-extrabold uppercase tracking-widest">💵 Cobrar al entregar</p>
+              <p className="font-display text-2xl font-extrabold">{p.total != null ? pesos(p.total) : "Preguntá el monto"}</p>
+              <p className="text-xs font-semibold">en efectivo</p>
+            </div>
+          ) : (
+            <div className="mt-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-900">
+              <p className="text-xs font-extrabold uppercase tracking-widest">✅ No cobrar</p>
+              <p className="text-sm font-semibold">{p.formaPago === "transferencia" ? "Paga por transferencia" : "Cuenta corriente"}</p>
+            </div>
+          )}
+          {p.problema && !listo && <p className="mt-2 text-sm font-semibold text-red-700">Avisaste: {p.problema.replace(/^[^:]*:\s*/, "")}</p>}
+        </div>
+      </div>
+
+      {!listo && (
+        <>
+          <div className="mt-3 flex gap-2">
+            <a href={mapaParada(p)} target="_blank" rel="noreferrer" className={boton}>📍 Ir</a>
+            <a href={`tel:+${waCliente(p.whatsapp)}`} className={boton}>📞 Llamar</a>
+            <a href={`https://wa.me/${waCliente(p.whatsapp)}`} target="_blank" rel="noreferrer" className={boton}>💬 WhatsApp</a>
+          </div>
+
+          {!soloVer && paso === "" && (
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                disabled={pendiente}
+                onClick={() => (efectivo ? setPaso("cobro") : correr(() => marcarHecha(p.id, null)))}
+                className="flex-[2] rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50"
+              >
+                ✓ {verbo}
+              </button>
+              <button type="button" onClick={() => setPaso("problema")} className="flex-1 rounded-xl border border-red-300 px-3 py-3 text-sm font-bold text-red-700">
+                No se pudo
+              </button>
+            </div>
+          )}
+
+          {paso === "cobro" && (
+            <div className="mt-3 space-y-2 rounded-xl bg-amber-50 p-3">
+              <p className="font-bold">¿Cuánto cobraste en efectivo?</p>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-bold">$</span>
+                <input
+                  inputMode="numeric"
+                  value={monto}
+                  onChange={(e) => setMonto(e.target.value.replace(/\D/g, ""))}
+                  className="w-full rounded-lg border border-borde bg-white px-3 py-3 text-lg font-bold"
+                  aria-label="Monto cobrado"
+                />
+              </div>
+              <button type="button" disabled={pendiente || !monto} onClick={() => correr(() => marcarHecha(p.id, Number(monto)))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
+                Cobré {monto ? pesos(Number(monto)) : ""} · {verbo}
+              </button>
+              <div className="flex justify-between text-sm font-semibold">
+                <button type="button" disabled={pendiente} onClick={() => correr(() => marcarHecha(p.id, null))} className="text-suave">{verbo}, pero no cobré</button>
+                <button type="button" onClick={() => setPaso("")} className="text-suave">Volver</button>
+              </div>
+            </div>
+          )}
+
+          {paso === "problema" && (
+            <div className="mt-3 space-y-2 rounded-xl bg-red-50 p-3">
+              <p className="font-bold">¿Qué pasó?</p>
+              <div className="flex flex-wrap gap-2">
+                {MOTIVOS.map((m) => (
+                  <button key={m} type="button" onClick={() => setMotivo(m)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${motivo === m ? "border-red-700 bg-red-700 text-white" : "border-red-200 bg-white"}`}>
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="U otra cosa…" maxLength={280} className="w-full rounded-lg border border-borde bg-white px-3 py-2.5" aria-label="Qué pasó" />
+              <button type="button" disabled={pendiente || motivo.trim().length < 3} onClick={() => correr(() => reportarProblema(p.id, motivo))} className="w-full rounded-xl bg-red-700 px-4 py-3 font-bold text-white disabled:opacity-50">
+                Avisar a la oficina
+              </button>
+              <button type="button" onClick={() => setPaso("")} className="w-full text-sm font-semibold text-suave">Volver</button>
+            </div>
+          )}
+          {error && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{error}</p>}
+        </>
+      )}
+    </li>
+  );
+}

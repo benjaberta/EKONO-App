@@ -19,6 +19,9 @@ export type Parada = {
   total: number | null;
   horario: string;
   items: { servicio: string; descripcion: string; cantidad: number }[];
+  /** Lo que marcó el chofer desde su app (si ya pasó). */
+  cobrado?: number | null;
+  problema?: string | null;
 };
 
 export const ACCION: Record<string, string> = { nuevo: "ENTREGA", recambio: "RECAMBIO", retiro: "RETIRO" };
@@ -30,9 +33,9 @@ export const mapaParada = (p: Parada) =>
 
 /** Qué hacer con el pago: el chofer cobra solo en efectivo. */
 export function cobro(p: Parada) {
-  if (p.formaPago === "efectivo") return p.total != null ? `💵 Cobrar ${pesos(p.total)} en efectivo` : "💵 Cobrar en efectivo (consultar monto)";
-  if (p.formaPago === "transferencia") return "Pagó/paga por transferencia: no cobrar";
-  return "Cuenta corriente: no cobrar";
+  if (p.formaPago === "efectivo") return p.total != null ? `💵 Cobrar al entregar: ${pesos(p.total)} en efectivo` : "💵 Cobrar al entregar en efectivo (consultar monto)";
+  if (p.formaPago === "transferencia") return "✅ No cobrar: paga por transferencia";
+  return "✅ No cobrar: cuenta corriente";
 }
 
 const HORARIO: Record<string, string> = { manana: "por la mañana", tarde: "por la tarde" };

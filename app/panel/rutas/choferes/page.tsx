@@ -17,7 +17,7 @@ async function Contenido() {
   const db = supabaseAdmin();
   const [{ data: camiones }, { data: choferes }] = await Promise.all([
     db.from("camiones").select("id, nombre, activo").order("orden").order("creado_en"),
-    db.from("choferes").select("id, nombre, whatsapp, camion_habitual_id, activo").order("creado_en"),
+    db.from("choferes").select("id, nombre, whatsapp, camion_habitual_id, activo, acceso_creado_en").order("creado_en"),
   ]);
   return (
     <div className="space-y-6">
@@ -28,7 +28,7 @@ async function Contenido() {
       </div>
       <Equipo
         camiones={(camiones ?? []).map((c) => ({ id: c.id, nombre: c.nombre, activo: c.activo }))}
-        choferes={(choferes ?? []).map((c) => ({ id: c.id, nombre: c.nombre, whatsapp: c.whatsapp, camionHabitualId: c.camion_habitual_id, activo: c.activo }))}
+        choferes={(choferes ?? []).map((c) => ({ id: c.id, nombre: c.nombre, whatsapp: c.whatsapp, camionHabitualId: c.camion_habitual_id, activo: c.activo, accesoDesde: c.acceso_creado_en }))}
       />
     </div>
   );
