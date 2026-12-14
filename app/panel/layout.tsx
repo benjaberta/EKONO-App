@@ -32,8 +32,9 @@ export default function PanelLayout({ children }: LayoutProps<"/panel">) {
             <span className="hidden font-display text-sm font-extrabold uppercase tracking-widest text-white/85 sm:inline">Panel</span>
           </Link>
           <nav aria-label="Secciones del panel" className="flex items-center gap-1 whitespace-nowrap text-sm font-semibold">
-            <Link href="/panel" className="rounded-lg px-3 py-2 hover:bg-white/10">Pedidos</Link>
-            <Link href="/panel/rutas" className="rounded-lg px-3 py-2 hover:bg-white/10">Hojas de ruta</Link>
+            <Link href="/panel" className="rounded-lg px-2 py-2 hover:bg-white/10 sm:px-3">Pedidos</Link>
+            <Link href="/panel/rutas" className="rounded-lg px-2 py-2 hover:bg-white/10 sm:px-3">Hojas de ruta</Link>
+            <Link href="/panel/flota" className="rounded-lg px-2 py-2 hover:bg-white/10 sm:px-3">Flota</Link>
           </nav>
         </div>
       </header>
