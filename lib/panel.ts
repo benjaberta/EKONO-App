@@ -12,7 +12,7 @@ export const ESTADOS: { id: Estado; titulo: string; corto: string; color: string
   { id: "pendiente_de_aprobacion", titulo: "Pendiente de aprobación", corto: "Pendientes", color: "bg-amber-100 text-amber-900" },
   { id: "aprobado_pago_anticipado", titulo: "Aprobado · espera pago", corto: "Esperan pago", color: "bg-sky-100 text-sky-900" },
   { id: "entrega_confirmada", titulo: "Entrega confirmada", corto: "A entregar", color: "bg-emerald-100 text-emerald-900" },
-  { id: "entregado", titulo: "Entregado", corto: "En obra", color: "bg-zinc-200 text-zinc-800" },
+  { id: "entregado", titulo: "Entregado", corto: "Entregados", color: "bg-zinc-200 text-zinc-800" },
   { id: "retirado", titulo: "Retirado", corto: "Retirados", color: "bg-stone-100 text-stone-600" },
   { id: "rechazado", titulo: "Rechazado", corto: "Rechazados", color: "bg-red-100 text-red-900" },
 ];

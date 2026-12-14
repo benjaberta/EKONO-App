@@ -46,7 +46,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
       .from("pedidos")
       .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)")
       .eq("estado", filtro)
-      // A entregar: por fecha. En obra: los que llevan más días primero. El resto: lo último arriba.
+      // A entregar: por fecha. Entregados: los que llevan más días primero. El resto: lo último arriba.
       .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : filtro === "entregado" ? "entregado_en" : "creado_en", {
         ascending: filtro === "entrega_confirmada" || filtro === "entregado",
         nullsFirst: true,
@@ -141,7 +141,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                   )}
                   {p.estado === "entregado" && p.entregado_en ? (
                     <span className={(dias(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
-                      {dias(p.entregado_en) === 0 ? "En obra desde hoy" : `En obra hace ${dias(p.entregado_en) === 1 ? "1 día" : `${dias(p.entregado_en)} días`}`}
+                      {dias(p.entregado_en) === 0 ? "Entregado hoy" : `Entregado hace ${dias(p.entregado_en) === 1 ? "1 día" : `${dias(p.entregado_en)} días`}`}
                     </span>
                   ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
                     <span className="font-semibold text-red-800">Lo antes posible</span>
