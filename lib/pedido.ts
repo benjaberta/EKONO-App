@@ -137,14 +137,14 @@ export const diaSemana = (f: string) => {
 };
 
 /**
- * ¿El volquete quedaría en la calle durante el fin de semana? Se deja 2 días, así que
- * pasa con entregas de jueves a sábado (o "lo antes posible" pedido de jueves a domingo).
+ * ¿El volquete quedaría en la calle durante el fin de semana? Pasa con entregas de viernes
+ * (se retira el sábado) y de sábado, o con "lo antes posible" pedido esos días.
  */
 export function quedaElFinde(p: Pedido, hoy: string) {
   if (!p.servicios.includes("volquete") || p.ubicacionVolquete !== "calle") return false;
   const f = p.loAntesPosible ? hoy : p.fecha;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return false;
-  return (p.loAntesPosible ? [4, 5, 6, 0] : [4, 5, 6]).includes(diaSemana(f));
+  return [5, 6].includes(diaSemana(f));
 }
 
 export const PAGOS: { id: Pago; titulo: string; desc: string; soloEmpresa?: boolean }[] = [

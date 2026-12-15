@@ -442,12 +442,12 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             <div className="space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
               <p className="text-[0.95rem]">
                 <strong>⚠️ Por ordenanza municipal, los volquetes no pueden quedar en la calle el fin de semana.</strong>{" "}
-                {p.loAntesPosible ? "Si te lo llevamos antes del finde, " : "Con esta fecha, "}
-                tu volquete pasaría el fin de semana en la vía pública. ¿Dónde lo podemos dejar?
+                {p.loAntesPosible ? "Si te lo llevamos antes del lunes, " : "Con esta fecha, "}
+                tu volquete quedaría en la vía pública el fin de semana. ¿Tenés dónde dejarlo para cumplirla?
               </p>
               <Opciones nombre="Dónde lo dejamos el fin de semana" valor={p.lugarFinde} opciones={LUGARES_FINDE} compacto
                 onChange={(v) => set("lugarFinde", v)} error={errores.lugarFinde} />
-              <p className="text-sm text-texto/70">También podés elegir otra fecha: entregando de lunes a miércoles no hay problema.</p>
+              <p className="text-sm text-texto/70">También podés elegir otra fecha: entregando de lunes a jueves no hay problema.</p>
             </div>
           )}
           <Campo id="horario" etiqueta="¿En qué horario pueden recibirlo?" error={errores.horario}>
