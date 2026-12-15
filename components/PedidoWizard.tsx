@@ -70,10 +70,14 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [enviando, startTransition] = useTransition();
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
+  // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
+  const inicio = useRef(0);
+  const trampa = useRef<HTMLInputElement>(null);
 
   // Datos del último pedido hecho desde este celular: completan contacto y pago.
   // La dirección no se completa sola (cambia de obra en obra): se ofrece con un botón.
   useEffect(() => {
+    inicio.current = Date.now();
     const r = leerRecordados();
     if (!r) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
@@ -141,7 +145,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
     if (Object.keys(e).length) return;
     if (paso === "resumen") {
       startTransition(async () => {
-        const r = await crearPedido(p);
+        const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok) guardarRecordados(p);
         setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
       });
@@ -215,6 +219,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               setRecordados(r);
               setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
+              inicio.current = Date.now();
               setPaso("servicio");
               window.history.replaceState(null, "");
             }}
@@ -509,6 +514,11 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
           </dl>
           <PrecioResumen p={p} volquete={precios?.volquete ?? null} />
+          {/* Campo trampa: invisible para las personas y fuera del orden del teclado. */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label htmlFor="sitio_web">No completar este campo</label>
+            <input ref={trampa} id="sitio_web" name="sitio_web" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+          </div>
           {envio && !envio.ok && (
             <p role="alert" className="rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
               {envio.msg}

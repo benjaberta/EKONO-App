@@ -3,13 +3,19 @@
 import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 import { insertarPedido } from "@/lib/guardarPedido";
+import { type ControlEnvio, demasiadoRapido, esProgramaAutomatico, huellaConexion, limitePorHora } from "@/lib/antispam";
+import { codigoPublico } from "@/lib/codigo";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
 
 const PASOS = ["servicio", "detalle", "direccion", "fecha", "pago"];
 const ERROR_GENERICO = "No pudimos guardar el pedido. Probá de nuevo o escribinos por WhatsApp.";
 
-export async function crearPedido(entrada: Pedido): Promise<ResultadoPedido> {
+export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Promise<ResultadoPedido> {
+  // Campo trampa completo: es un programa. Se le responde como si nada, sin guardar ni avisar.
+  if (esProgramaAutomatico(control)) return { ok: true, codigo: codigoPublico() };
+  if (demasiadoRapido(control)) return { ok: false, error: "Revisá los datos un momento y volvé a tocar Enviar pedido." };
+
   // Desde la app se pide de a un volquete (varios se cargan desde el panel).
   const p: Pedido = { ...entrada, volquetesCantidad: 1 };
   // Validación en el servidor: nunca confiar solo en el navegador.
@@ -18,11 +24,15 @@ export async function crearPedido(entrada: Pedido): Promise<ResultadoPedido> {
     const errores = validarPaso(paso, p, "");
     if (Object.keys(errores).length) return { ok: false, error: Object.values(errores)[0] };
   }
+  const conexion = await huellaConexion();
+  const limite = await limitePorHora(soloDigitos(p.whatsapp), conexion);
+  if (limite) return { ok: false, error: limite };
+
   const empresa = p.tipoCliente === "empresa";
   const hayPunto = p.latitud != null && p.longitud != null;
 
   try {
-    const { id: pedidoId, codigo, fecha } = await insertarPedido(p);
+    const { id: pedidoId, codigo, fecha } = await insertarPedido(p, { conexion });
 
     // Aviso por email a EKONO. Si falla, el pedido igual queda guardado.
     const [y, m, d] = fecha.split("-").map(Number);

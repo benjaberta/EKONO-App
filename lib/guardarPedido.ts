@@ -51,6 +51,7 @@ export type OpcionesGuardado = {
   estado?: "pendiente_de_aprobacion" | "aprobado_pago_anticipado" | "entrega_confirmada";
   visto?: boolean; // cargado en el panel: ya lo vio EKONO
   precios?: Partial<Record<Servicio, number>>; // precio unitario por servicio (por mes en obrador y baño)
+  conexion?: string | null; // huella de la conexión (pedidos web), para el límite por hora
 };
 
 /**
@@ -104,6 +105,7 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
         estado: o.estado ?? "pendiente_de_aprobacion",
         visto_en: o.visto ? new Date().toISOString() : null,
         total_estimado: o.precios ? total : null,
+        conexion_hash: o.conexion ?? null,
       })
       .select("id")
       .single();
