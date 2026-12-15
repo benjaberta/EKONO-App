@@ -25,6 +25,7 @@ type Fila = {
   localidad: string | null;
   fecha_propuesta: string | null;
   propuesta_respuesta: string | null;
+  lugar_finde: string | null;
   fecha_solicitada: string;
   total_estimado: number | null;
   creado_en: string;
@@ -46,7 +47,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const [{ data, error }, conteos, { count: nuevos }] = await Promise.all([
     db
       .from("pedidos")
-      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)")
+      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)")
       .eq("estado", filtro)
       // A entregar: por fecha. Entregados: los que llevan más días primero. El resto: lo último arriba.
       .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : filtro === "entregado" ? "entregado_en" : "creado_en", {
@@ -137,6 +138,9 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                     <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.propuesta_respuesta === "aceptada" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
                       {p.propuesta_respuesta === "aceptada" ? "Aceptó nueva fecha" : p.propuesta_respuesta === "otra" ? "Pide otra fecha" : "Fecha propuesta"}
                     </span>
+                  )}
+                  {p.lugar_finde && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fin de semana</span>
                   )}
                   {p.localidad && p.localidad !== "San Francisco" && (
                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fuera de SF · traslado</span>

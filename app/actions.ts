@@ -1,8 +1,8 @@
 "use server";
 
-import { type Pedido, validarPaso, soloDigitos, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, quedaElFinde, nombreLugarFinde, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
-import { insertarPedido } from "@/lib/guardarPedido";
+import { hoyArgentina, insertarPedido } from "@/lib/guardarPedido";
 import { type ControlEnvio, demasiadoRapido, esProgramaAutomatico, huellaConexion, limitePorHora } from "@/lib/antispam";
 import { codigoPublico } from "@/lib/codigo";
 
@@ -21,7 +21,8 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
   // Validación en el servidor: nunca confiar solo en el navegador.
   for (const paso of PASOS) {
     if (paso === "detalle" && !necesitaDetalle(p.servicios)) continue;
-    const errores = validarPaso(paso, p, "");
+    // Con la fecha de hoy en Argentina: sin fechas pasadas, domingos ni el finde en la calle sin lugar elegido.
+    const errores = validarPaso(paso, p, hoyArgentina());
     if (Object.keys(errores).length) return { ok: false, error: Object.values(errores)[0] };
   }
   const conexion = await huellaConexion();
@@ -55,6 +56,7 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
       whatsapp: p.whatsapp.trim(),
       pago: nombrePago(p.pago),
       fueraDeSF: p.esSanFrancisco ? undefined : p.localidad.trim(),
+      finde: quedaElFinde(p, hoyArgentina()) && p.lugarFinde ? nombreLugarFinde(p.lugarFinde) : undefined,
     });
 
     return { ok: true, codigo };

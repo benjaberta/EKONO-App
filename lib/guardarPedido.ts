@@ -1,7 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { codigoPublico } from "@/lib/codigo";
-import { type Pedido, type Servicio, soloDigitos, nombreCarga, nombreTierra, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
+import { type Pedido, type Servicio, quedaElFinde, soloDigitos, nombreCarga, nombreTierra, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
 
 // Todos los renglones llevan las mismas columnas: en un insert de varias filas,
 // supabase-js completa con null las que falten.
@@ -106,6 +106,8 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
         visto_en: o.visto ? new Date().toISOString() : null,
         total_estimado: o.precios ? total : null,
         conexion_hash: o.conexion ?? null,
+        // Solo si de verdad quedaría en la calle el fin de semana (ordenanza municipal).
+        lugar_finde: quedaElFinde(p, hoyArgentina()) ? p.lugarFinde : null,
       })
       .select("id")
       .single();

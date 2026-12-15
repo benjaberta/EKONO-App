@@ -29,6 +29,7 @@ export type DatosAviso = {
   pago: string;
   tipo?: string; // "Recambio" o "Retiro"; si falta, es un pedido nuevo
   origen?: string; // código del pedido original del recambio o retiro
+  finde?: string; // volquete que pasaría el fin de semana: dónde eligió dejarlo el cliente
   fueraDeSF?: string; // localidad, si el pedido es fuera de San Francisco (hay que analizar el traslado)
 };
 
@@ -60,6 +61,11 @@ export function armarEmail(d: DatosAviso) {
     <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
     <div style="color:#5d6f63;font-size:14px;margin-top:4px">Pendiente de aprobación${d.origen ? ` · del pedido ${esc(d.origen)}` : ""}</div>
   </td></tr>
+  ${d.finde ? `<tr><td style="padding:12px 28px 0">
+    <div style="background:#fff4d6;border-left:4px solid #d97706;padding:12px 16px;color:#78350f;font-size:15px">
+      <strong>⚠️ Fin de semana (ordenanza): el volquete no puede quedar en la calle.</strong><br>El cliente eligió: ${esc(d.finde)}.
+    </div>
+  </td></tr>` : ""}
   ${d.fueraDeSF ? `<tr><td style="padding:12px 28px 0">
     <div style="background:#fff4d6;border-left:4px solid #d97706;padding:12px 16px;color:#78350f;font-size:15px">
       <strong>⚠️ Fuera de San Francisco: ${esc(d.fueraDeSF)}.</strong><br>Analizar si se llega y el costo del traslado, y avisarle al cliente por WhatsApp antes de aprobar.
@@ -104,6 +110,7 @@ export function armarEmail(d: DatosAviso) {
 
   const texto = [
     `${d.tipo ?? "Nuevo pedido"} ${d.codigo} (pendiente de aprobación)${d.origen ? ` · del pedido ${d.origen}` : ""}`,
+    ...(d.finde ? [`⚠️ FIN DE SEMANA (ordenanza): no puede quedar en la calle. El cliente eligió: ${d.finde}.`] : []),
     ...(d.fueraDeSF ? [`⚠️ FUERA DE SAN FRANCISCO (${d.fueraDeSF}): analizar el traslado y avisar al cliente antes de aprobar.`] : []),
     `Cliente: ${d.cliente}${d.cuit ? ` · CUIT ${d.cuit}` : ""}`,
     `Pedido:`,
@@ -117,7 +124,7 @@ export function armarEmail(d: DatosAviso) {
     `Abrir en el panel: ${panel}`,
   ].join("\n");
 
-  const asunto = `${d.fueraDeSF ? `⚠️ Fuera de SF (${d.fueraDeSF}) · ` : ""}${d.tipo ?? "Nuevo pedido"} ${d.codigo} · ${d.servicio} · ${d.fecha}`;
+  const asunto = `${d.finde ? "⚠️ Fin de semana · " : ""}${d.fueraDeSF ? `⚠️ Fuera de SF (${d.fueraDeSF}) · ` : ""}${d.tipo ?? "Nuevo pedido"} ${d.codigo} · ${d.servicio} · ${d.fecha}`;
   return { asunto, html, texto };
 }
 

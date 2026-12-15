@@ -17,6 +17,10 @@ import {
   TIERRAS,
   HORARIOS,
   PAGOS,
+  LUGARES_FINDE,
+  diaSemana,
+  quedaElFinde,
+  nombreLugarFinde,
   type Servicio,
   necesitaDetalle,
   validarPaso,
@@ -420,10 +424,33 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           />
           {!p.loAntesPosible && (
             <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
-              <InputFecha value={p.fecha} onChange={(v) => set("fecha", v)} invalido={!!errores.fecha} />
+              <InputFecha
+                value={p.fecha}
+                onChange={(v) => {
+                  set("fecha", v);
+                  // Los sábados se entrega solo por la mañana.
+                  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && diaSemana(v) === 6) set("horario", "manana");
+                }}
+                invalido={!!errores.fecha}
+              />
             </Campo>
           )}
-          <Campo id="horario" etiqueta="¿En qué horario pueden recibirlo?">
+          {!p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && (
+            <Aviso>Los sábados entregamos <strong>solo por la mañana</strong>. Recibimos pedidos de lunes a viernes en el horario de atención.</Aviso>
+          )}
+          {quedaElFinde(p, hoyAR()) && (
+            <div className="space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4">
+              <p className="text-[0.95rem]">
+                <strong>⚠️ Por ordenanza municipal, los volquetes no pueden quedar en la calle el fin de semana.</strong>{" "}
+                {p.loAntesPosible ? "Si te lo llevamos antes del finde, " : "Con esta fecha, "}
+                tu volquete pasaría el fin de semana en la vía pública. ¿Dónde lo podemos dejar?
+              </p>
+              <Opciones nombre="Dónde lo dejamos el fin de semana" valor={p.lugarFinde} opciones={LUGARES_FINDE} compacto
+                onChange={(v) => set("lugarFinde", v)} error={errores.lugarFinde} />
+              <p className="text-sm text-texto/70">También podés elegir otra fecha: entregando de lunes a miércoles no hay problema.</p>
+            </div>
+          )}
+          <Campo id="horario" etiqueta="¿En qué horario pueden recibirlo?" error={errores.horario}>
             <select id="horario" className={inputCls()} value={p.horario} onChange={(e) => set("horario", e.target.value as Pedido["horario"])}>
               {HORARIOS.map((h) => (
                 <option key={h.id} value={h.id}>{h.titulo}</option>
@@ -510,6 +537,9 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           <dl className="divide-y divide-borde overflow-hidden rounded-xl border border-borde bg-white">
             <Fila t="Dirección" v={`${p.calle}, ${p.esSanFrancisco ? "San Francisco" : p.localidad}${p.indicaciones ? ` — ${p.indicaciones}` : ""}${p.latitud != null ? " · ubicación marcada en el mapa" : ""}`} irA={() => irA("direccion")} />
             <Fila t="Entrega" v={`${p.loAntesPosible ? "Lo antes posible" : fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
+            {quedaElFinde(p, hoyAR()) && p.lugarFinde && (
+              <Fila t="Fin de semana" v={nombreLugarFinde(p.lugarFinde)} irA={() => irA("fecha")} />
+            )}
             <Fila t="Recibe" v={`${p.nombre} · ${p.whatsapp}`} irA={() => irA("fecha")} />
             <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
           </dl>
