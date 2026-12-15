@@ -8,7 +8,7 @@ export type UbicacionVolquete = "calle" | "terreno";
 export type Horario = "todo" | "manana" | "tarde";
 export type TipoCliente = "particular" | "empresa";
 export type Pago = "efectivo" | "transferencia" | "cuenta_corriente";
-export type LugarFinde = "terreno" | "vereda" | "lote" | "coordinar";
+export type LugarFinde = "no_finde" | "terreno" | "vereda" | "lote" | "coordinar";
 
 export type Pedido = {
   servicios: Servicio[]; // se puede pedir más de uno a la vez
@@ -35,7 +35,7 @@ export type Pedido = {
   fecha: string; // yyyy-mm-dd
   loAntesPosible: boolean; // si es true, la fecha es la de hoy
   horario: Horario;
-  lugarFinde: LugarFinde | null; // volquete en la calle que pasaría el fin de semana: dónde dejarlo
+  lugarFinde: LugarFinde | null; // volquete en la calle: dónde dejarlo si lo tiene el fin de semana (opcional)
   nombre: string;
   whatsapp: string;
   tipoCliente: TipoCliente;
@@ -123,10 +123,11 @@ export const HORARIOS: { id: Horario; titulo: string }[] = [
 
 // Ordenanza municipal: los volquetes no pueden quedar en la vía pública el fin de semana.
 export const LUGARES_FINDE: { id: LugarFinde; titulo: string; desc?: string }[] = [
+  { id: "no_finde", titulo: "No lo voy a tener el finde", desc: "Lo retiramos antes." },
   { id: "terreno", titulo: "Adentro del terreno o la obra" },
   { id: "vereda", titulo: "Arriba de la vereda", desc: "Sin cortar el paso de la gente." },
   { id: "lote", titulo: "En un lote de al lado", desc: "Con permiso del dueño." },
-  { id: "coordinar", titulo: "Prefiero coordinarlo con EKONO", desc: "Te escribimos y le buscamos la vuelta." },
+  { id: "coordinar", titulo: "Lo charlamos con EKONO", desc: "Te escribimos y le buscamos la vuelta." },
 ];
 export const nombreLugarFinde = (l: LugarFinde | null) => LUGARES_FINDE.find((x) => x.id === l)?.titulo ?? "";
 
@@ -136,16 +137,11 @@ export const diaSemana = (f: string) => {
   return new Date(y, m - 1, d).getDay();
 };
 
-/**
- * ¿El volquete quedaría en la calle durante el fin de semana? Pasa con entregas de viernes
- * (se retira el sábado) y de sábado, o con "lo antes posible" pedido esos días.
- */
-export function quedaElFinde(p: Pedido, hoy: string) {
-  if (!p.servicios.includes("volquete") || p.ubicacionVolquete !== "calle") return false;
-  const f = p.loAntesPosible ? hoy : p.fecha;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return false;
-  return [5, 6].includes(diaSemana(f));
-}
+/** Volquete en la calle: se le informa la ordenanza del fin de semana. */
+export const volqueteEnLaCalle = (p: Pedido) => p.servicios.includes("volquete") && p.ubicacionVolquete === "calle";
+
+/** Dónde dejarlo el fin de semana, si el cliente lo va a tener (no "no lo necesito"). */
+export const lugarFindeAvisar = (l: LugarFinde | null) => (l && l !== "no_finde" ? l : null);
 
 export const PAGOS: { id: Pago; titulo: string; desc: string; soloEmpresa?: boolean }[] = [
   { id: "efectivo", titulo: "Efectivo", desc: "Al recibir el servicio." },
@@ -248,7 +244,6 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
     else if (hoy && !p.loAntesPosible && p.fecha < hoy) e.fecha = "La fecha no puede ser anterior a hoy.";
     else if (!p.loAntesPosible && diaSemana(p.fecha) === 0) e.fecha = "Los domingos no hacemos entregas. Elegí otro día.";
     else if (!p.loAntesPosible && diaSemana(p.fecha) === 6 && p.horario !== "manana") e.horario = "Los sábados entregamos solo por la mañana.";
-    if (!p.lugarFinde && quedaElFinde(p, hoy)) e.lugarFinde = "Elegí dónde lo dejamos durante el fin de semana.";
     if (p.nombre.trim().length < 2) e.nombre = "Ingresá el nombre de quien recibe.";
     const d = soloDigitos(p.whatsapp);
     if (d.length < 10 || d.length > 13) e.whatsapp = "Ingresá un número con característica, ej. 3564 15-123456.";

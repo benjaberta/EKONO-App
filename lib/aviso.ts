@@ -63,7 +63,7 @@ export function armarEmail(d: DatosAviso) {
   </td></tr>
   ${d.finde ? `<tr><td style="padding:12px 28px 0">
     <div style="background:#fff4d6;border-left:4px solid #d97706;padding:12px 16px;color:#78350f;font-size:15px">
-      <strong>⚠️ Fin de semana (ordenanza): el volquete no puede quedar en la calle.</strong><br>El cliente eligió: ${esc(d.finde)}.
+      <strong>⚠️ Volquete en la calle que el cliente puede tener el fin de semana (ordenanza).</strong><br>Dónde dejarlo: ${esc(d.finde)}. Coordinar con el cliente.
     </div>
   </td></tr>` : ""}
   ${d.fueraDeSF ? `<tr><td style="padding:12px 28px 0">
@@ -110,7 +110,7 @@ export function armarEmail(d: DatosAviso) {
 
   const texto = [
     `${d.tipo ?? "Nuevo pedido"} ${d.codigo} (pendiente de aprobación)${d.origen ? ` · del pedido ${d.origen}` : ""}`,
-    ...(d.finde ? [`⚠️ FIN DE SEMANA (ordenanza): no puede quedar en la calle. El cliente eligió: ${d.finde}.`] : []),
+    ...(d.finde ? [`⚠️ FIN DE SEMANA (ordenanza): el cliente puede tenerlo el finde. Dónde dejarlo: ${d.finde}. Coordinar con el cliente.`] : []),
     ...(d.fueraDeSF ? [`⚠️ FUERA DE SAN FRANCISCO (${d.fueraDeSF}): analizar el traslado y avisar al cliente antes de aprobar.`] : []),
     `Cliente: ${d.cliente}${d.cuit ? ` · CUIT ${d.cuit}` : ""}`,
     `Pedido:`,

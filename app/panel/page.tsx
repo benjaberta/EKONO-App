@@ -139,7 +139,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                       {p.propuesta_respuesta === "aceptada" ? "Aceptó nueva fecha" : p.propuesta_respuesta === "otra" ? "Pide otra fecha" : "Fecha propuesta"}
                     </span>
                   )}
-                  {p.lugar_finde && (
+                  {p.lugar_finde && p.lugar_finde !== "no_finde" && (
                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fin de semana</span>
                   )}
                   {p.localidad && p.localidad !== "San Francisco" && (

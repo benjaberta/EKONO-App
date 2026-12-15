@@ -1,6 +1,6 @@
 "use server";
 
-import { type Pedido, validarPaso, soloDigitos, quedaElFinde, nombreLugarFinde, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, volqueteEnLaCalle, lugarFindeAvisar, nombreLugarFinde, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 import { hoyArgentina, insertarPedido } from "@/lib/guardarPedido";
 import { type ControlEnvio, demasiadoRapido, esProgramaAutomatico, huellaConexion, limitePorHora } from "@/lib/antispam";
@@ -56,7 +56,7 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
       whatsapp: p.whatsapp.trim(),
       pago: nombrePago(p.pago),
       fueraDeSF: p.esSanFrancisco ? undefined : p.localidad.trim(),
-      finde: quedaElFinde(p, hoyArgentina()) && p.lugarFinde ? nombreLugarFinde(p.lugarFinde) : undefined,
+      finde: volqueteEnLaCalle(p) && lugarFindeAvisar(p.lugarFinde) ? nombreLugarFinde(p.lugarFinde) : undefined,
     });
 
     return { ok: true, codigo };
