@@ -21,6 +21,8 @@ import {
   diaSemana,
   avisoFinde,
   nombreLugarFinde,
+  serviciosOrdenados,
+  nombreServicio,
   type Servicio,
   necesitaDetalle,
   validarPaso,
@@ -248,7 +250,11 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             nombre="Servicios"
             elegidos={p.servicios}
             opciones={SERVICIOS.map((s) =>
-              s.id === "volquete" && precios?.volquete ? { ...s, precio: `Particulares: ${pesos(precios.volquete)}` } : s,
+              s.id === "volquete" && precios?.volquete ? { ...s, precio: `Particulares: ${pesos(precios.volquete)}` }
+              : s.id === "obrador" && precios?.obrador ? { ...s, precio: `Particulares: ${pesos(precios.obrador)} por mes + IVA` }
+              : s.id === "bano" && precios?.bano ? { ...s, precio: `Particulares: ${pesos(precios.bano)} por mes + IVA` }
+              : s.id === "tierra" ? { ...s, precio: "Precio a consultar" }
+              : s,
             )}
             onAlternar={alternar}
             error={errores.servicio}
@@ -308,6 +314,9 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               <Aviso>
                 Cada volquete trae {M3_POR_VOLQUETE} m³ de tierra y se descarga en el lugar. Con {p.tierraCantidad} {p.tierraCantidad === 1 ? "volquete" : "volquetes"} son{" "}
                 <strong>{p.tierraCantidad * M3_POR_VOLQUETE} m³</strong>.
+              </Aviso>
+              <Aviso>
+                <strong>Precio a consultar.</strong> Depende de la disponibilidad: completá los datos y EKONO te confirma el precio por WhatsApp.
               </Aviso>
             </Bloque>
           )}
@@ -546,7 +555,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             <Fila t="Recibe" v={`${p.nombre} · ${p.whatsapp}`} irA={() => irA("fecha")} />
             <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
           </dl>
-          <PrecioResumen p={p} volquete={precios?.volquete ?? null} />
+          <PrecioResumen p={p} precios={precios} />
           {/* Campo trampa: invisible para las personas y fuera del orden del teclado. */}
           <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
             <label htmlFor="sitio_web">No completar este campo</label>
@@ -819,37 +828,49 @@ function Fila({ t, v, irA }: { t: string; v: string; irA: () => void }) {
 
 
 /**
- * Precio en el resumen. Particular con volquete: se muestra la tarifa (en San Francisco).
- * Lo demás (otros servicios, empresas, fuera de la ciudad) lo confirma EKONO.
+ * Precio en el resumen, servicio por servicio (particulares en San Francisco tienen la tarifa a la vista).
+ * Obrador y baño se muestran sin IVA; tierra y movimiento de suelo los confirma EKONO.
  */
-function PrecioResumen({ p, volquete }: { p: Pedido; volquete: number | null }) {
-  const conPrecio = p.tipoCliente === "particular" && p.servicios.includes("volquete") && volquete != null;
-  const soloVolquete = p.servicios.length === 1;
+function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos }) {
   const fuera = !p.esSanFrancisco;
+  const particular = p.tipoCliente === "particular";
+  const mes = (n: number) => (n === 1 ? "1 mes" : `${n} meses`);
+  const lineas = serviciosOrdenados(p.servicios).map((s) => {
+    const v = particular ? (s === "volquete" ? precios?.volquete : s === "obrador" ? precios?.obrador : s === "bano" ? precios?.bano : null) : null;
+    const titulo = nombreServicio(s);
+    if (!particular) return { titulo, valor: "Tarifa de tu empresa" };
+    if (s === "tierra" || s === "movimiento") return { titulo, valor: "A consultar" };
+    if (v == null) return { titulo, valor: "Lo confirma EKONO" };
+    if (s === "obrador") return { titulo, valor: `${pesos(v * p.obradorMeses)} + IVA`, detalle: `${mes(p.obradorMeses)} × ${pesos(v)}` };
+    if (s === "bano") {
+      const n = p.banosCantidad;
+      return { titulo, valor: `${pesos(v * n * p.banosMeses)} + IVA`, detalle: `${n === 1 ? "1 baño" : `${n} baños`} × ${mes(p.banosMeses)} × ${pesos(v)}` };
+    }
+    return { titulo, valor: pesos(v) };
+  });
+  const notas = [
+    particular && p.servicios.includes("tierra") && "La tierra depende de la disponibilidad: EKONO te confirma el precio por WhatsApp.",
+    particular && p.servicios.includes("movimiento") && "El movimiento de suelo se presupuesta después de charlarlo.",
+    fuera && "EKONO analiza el traslado según la distancia y te confirma el total por WhatsApp antes de aprobar el pedido.",
+  ].filter(Boolean);
   return (
-    <div className="rounded-xl bg-aviso px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <span className="font-bold">{conPrecio && (!soloVolquete || fuera) ? "Volquete" : "Precio"}</span>
-        <span className="text-right font-display font-extrabold text-verde">
-          {conPrecio ? pesos(volquete) : p.tipoCliente === "empresa" ? "Tarifa de tu empresa" : "Lo confirma EKONO"}
-        </span>
-      </div>
+    <div className="space-y-1 rounded-xl bg-aviso px-4 py-3">
+      {(particular ? lineas : [{ titulo: "Precio", valor: "Tarifa de tu empresa" }]).map((l) => (
+        <div key={l.titulo}>
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-bold">{l.titulo}</span>
+            <span className="text-right font-display font-extrabold text-verde">{l.valor}</span>
+          </div>
+          {"detalle" in l && l.detalle && <p className="text-right text-xs text-texto/60">{l.detalle}</p>}
+        </div>
+      ))}
       {fuera && (
-        <div className="mt-1 flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <span className="font-bold">Traslado a {p.localidad.trim() || "tu localidad"}</span>
           <span className="text-right font-display font-extrabold text-verde">A definir</span>
         </div>
       )}
-      {(fuera || (conPrecio && !soloVolquete)) && (
-        <p className="mt-1 text-sm text-texto/70">
-          {[
-            conPrecio && !soloVolquete && "El resto del pedido te lo confirma EKONO.",
-            fuera && "EKONO analiza el traslado según la distancia y te confirma el total por WhatsApp antes de aprobar el pedido.",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        </p>
-      )}
+      {notas.length > 0 && <p className="pt-1 text-sm text-texto/70">{notas.join(" ")}</p>}
     </div>
   );
 }
