@@ -131,6 +131,9 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                 <span className="flex items-center gap-2">
                   <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
                   {!p.visto_en && <span className="rounded bg-verde px-1.5 py-0.5 text-xs font-bold uppercase text-white">Nuevo</span>}
+                  {p.localidad && p.localidad !== "San Francisco" && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fuera de SF · traslado</span>
+                  )}
                   {p.tipo !== "nuevo" && (
                     <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold uppercase text-violet-900">{nombreTipoPedido(p.tipo)}</span>
                   )}

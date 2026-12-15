@@ -44,6 +44,7 @@ export async function crearPedido(entrada: Pedido): Promise<ResultadoPedido> {
       recibe: p.nombre.trim(),
       whatsapp: p.whatsapp.trim(),
       pago: nombrePago(p.pago),
+      fueraDeSF: p.esSanFrancisco ? undefined : p.localidad.trim(),
     });
 
     return { ok: true, codigo };

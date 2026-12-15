@@ -183,8 +183,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             Código: <strong className="tracking-wider">{envio.codigo}</strong>
           </p>
           <p className="mt-4 text-suave">
-            Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio, y te
-            escribe por WhatsApp al {p.whatsapp}.
+            Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio
+            {!p.esSanFrancisco && <>, y el costo del traslado a {p.localidad.trim()}</>}, y te escribe por WhatsApp al {p.whatsapp}.
           </p>
           <a
             href={enlaceWhatsapp(
@@ -341,10 +341,15 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             valor={p.esSanFrancisco ? "sf" : "otra"}
             opciones={[
               { id: "sf", titulo: "En San Francisco" },
-              { id: "otra", titulo: "En otra localidad", desc: "EKONO confirma si llega y el costo del traslado." },
+              { id: "otra", titulo: "En otra localidad", desc: "Se suma un costo de traslado a definir. EKONO lo analiza y te avisa por WhatsApp." },
             ]}
             onChange={(v) => set("esSanFrancisco", v === "sf")}
           />
+          {!p.esSanFrancisco && (
+            <Aviso>
+              <strong>Fuera de San Francisco se suma el traslado.</strong> Analizamos cada caso según la distancia y te confirmamos por WhatsApp si llegamos y cuánto cuesta, antes de aprobar el pedido.
+            </Aviso>
+          )}
           {!p.esSanFrancisco && (
             <Campo id="localidad" etiqueta="Localidad" error={errores.localidad}>
               <input id="localidad" className={inputCls(errores.localidad)} placeholder="Ej.: Frontera" autoComplete="address-level2"
@@ -781,14 +786,23 @@ function PrecioResumen({ p, volquete }: { p: Pedido; volquete: number | null }) 
   return (
     <div className="rounded-xl bg-aviso px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-bold">{conPrecio && !soloVolquete ? "Volquete" : "Precio"}</span>
+        <span className="font-bold">{conPrecio && (!soloVolquete || fuera) ? "Volquete" : "Precio"}</span>
         <span className="text-right font-display font-extrabold text-verde">
           {conPrecio ? pesos(volquete) : p.tipoCliente === "empresa" ? "Tarifa de tu empresa" : "Lo confirma EKONO"}
         </span>
       </div>
-      {conPrecio && (!soloVolquete || fuera) && (
+      {fuera && (
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <span className="font-bold">Traslado a {p.localidad.trim() || "tu localidad"}</span>
+          <span className="text-right font-display font-extrabold text-verde">A definir</span>
+        </div>
+      )}
+      {(fuera || (conPrecio && !soloVolquete)) && (
         <p className="mt-1 text-sm text-texto/70">
-          {[!soloVolquete && "El resto del pedido te lo confirma EKONO.", fuera && "Es el precio en San Francisco: fuera de la ciudad EKONO te confirma el costo."]
+          {[
+            conPrecio && !soloVolquete && "El resto del pedido te lo confirma EKONO.",
+            fuera && "EKONO analiza el traslado según la distancia y te confirma el total por WhatsApp antes de aprobar el pedido.",
+          ]
             .filter(Boolean)
             .join(" ")}
         </p>
