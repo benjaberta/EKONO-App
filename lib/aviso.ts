@@ -29,6 +29,7 @@ export type DatosAviso = {
   pago: string;
   tipo?: string; // "Recambio" o "Retiro"; si falta, es un pedido nuevo
   origen?: string; // código del pedido original del recambio o retiro
+  fueraDeSF?: string; // localidad, si el pedido es fuera de San Francisco (hay que analizar el traslado)
 };
 
 const esc = (s: string) =>
@@ -59,6 +60,11 @@ export function armarEmail(d: DatosAviso) {
     <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
     <div style="color:#5d6f63;font-size:14px;margin-top:4px">Pendiente de aprobación${d.origen ? ` · del pedido ${esc(d.origen)}` : ""}</div>
   </td></tr>
+  ${d.fueraDeSF ? `<tr><td style="padding:12px 28px 0">
+    <div style="background:#fff4d6;border-left:4px solid #d97706;padding:12px 16px;color:#78350f;font-size:15px">
+      <strong>⚠️ Fuera de San Francisco: ${esc(d.fueraDeSF)}.</strong><br>Analizar si se llega y el costo del traslado, y avisarle al cliente por WhatsApp antes de aprobar.
+    </div>
+  </td></tr>` : ""}
   <tr><td style="padding:12px 28px">
     <div style="background:#eff6ef;border-left:4px solid #14934b;padding:12px 16px">
       <div style="font-size:11px;font-weight:bold;color:#14934b;letter-spacing:1px">CLIENTE</div>
@@ -98,6 +104,7 @@ export function armarEmail(d: DatosAviso) {
 
   const texto = [
     `${d.tipo ?? "Nuevo pedido"} ${d.codigo} (pendiente de aprobación)${d.origen ? ` · del pedido ${d.origen}` : ""}`,
+    ...(d.fueraDeSF ? [`⚠️ FUERA DE SAN FRANCISCO (${d.fueraDeSF}): analizar el traslado y avisar al cliente antes de aprobar.`] : []),
     `Cliente: ${d.cliente}${d.cuit ? ` · CUIT ${d.cuit}` : ""}`,
     `Pedido:`,
     ...d.lineas.map((l) => `  • ${l.titulo}${l.detalle ? ` — ${l.detalle}` : ""}`),
@@ -110,7 +117,7 @@ export function armarEmail(d: DatosAviso) {
     `Abrir en el panel: ${panel}`,
   ].join("\n");
 
-  const asunto = `${d.tipo ?? "Nuevo pedido"} ${d.codigo} · ${d.servicio} · ${d.fecha}`;
+  const asunto = `${d.fueraDeSF ? `⚠️ Fuera de SF (${d.fueraDeSF}) · ` : ""}${d.tipo ?? "Nuevo pedido"} ${d.codigo} · ${d.servicio} · ${d.fecha}`;
   return { asunto, html, texto };
 }
 

@@ -70,10 +70,14 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [enviando, startTransition] = useTransition();
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
+  // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
+  const inicio = useRef(0);
+  const trampa = useRef<HTMLInputElement>(null);
 
   // Datos del último pedido hecho desde este celular: completan contacto y pago.
   // La dirección no se completa sola (cambia de obra en obra): se ofrece con un botón.
   useEffect(() => {
+    inicio.current = Date.now();
     const r = leerRecordados();
     if (!r) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
@@ -141,7 +145,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
     if (Object.keys(e).length) return;
     if (paso === "resumen") {
       startTransition(async () => {
-        const r = await crearPedido(p);
+        const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok) guardarRecordados(p);
         setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
       });
@@ -183,8 +187,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             Código: <strong className="tracking-wider">{envio.codigo}</strong>
           </p>
           <p className="mt-4 text-suave">
-            Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio, y te
-            escribe por WhatsApp al {p.whatsapp}.
+            Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio
+            {!p.esSanFrancisco && <>, y el costo del traslado a {p.localidad.trim()}</>}, y te escribe por WhatsApp al {p.whatsapp}.
           </p>
           <a
             href={enlaceWhatsapp(
@@ -215,6 +219,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               setRecordados(r);
               setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
+              inicio.current = Date.now();
               setPaso("servicio");
               window.history.replaceState(null, "");
             }}
@@ -341,10 +346,15 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             valor={p.esSanFrancisco ? "sf" : "otra"}
             opciones={[
               { id: "sf", titulo: "En San Francisco" },
-              { id: "otra", titulo: "En otra localidad", desc: "EKONO confirma si llega y el costo del traslado." },
+              { id: "otra", titulo: "En otra localidad", desc: "Se suma un costo de traslado a definir. EKONO lo analiza y te avisa por WhatsApp." },
             ]}
             onChange={(v) => set("esSanFrancisco", v === "sf")}
           />
+          {!p.esSanFrancisco && (
+            <Aviso>
+              <strong>Fuera de San Francisco se suma el traslado.</strong> Analizamos cada caso según la distancia y te confirmamos por WhatsApp si llegamos y cuánto cuesta, antes de aprobar el pedido.
+            </Aviso>
+          )}
           {!p.esSanFrancisco && (
             <Campo id="localidad" etiqueta="Localidad" error={errores.localidad}>
               <input id="localidad" className={inputCls(errores.localidad)} placeholder="Ej.: Frontera" autoComplete="address-level2"
@@ -504,6 +514,11 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
           </dl>
           <PrecioResumen p={p} volquete={precios?.volquete ?? null} />
+          {/* Campo trampa: invisible para las personas y fuera del orden del teclado. */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label htmlFor="sitio_web">No completar este campo</label>
+            <input ref={trampa} id="sitio_web" name="sitio_web" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+          </div>
           {envio && !envio.ok && (
             <p role="alert" className="rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
               {envio.msg}
@@ -781,14 +796,23 @@ function PrecioResumen({ p, volquete }: { p: Pedido; volquete: number | null }) 
   return (
     <div className="rounded-xl bg-aviso px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-bold">{conPrecio && !soloVolquete ? "Volquete" : "Precio"}</span>
+        <span className="font-bold">{conPrecio && (!soloVolquete || fuera) ? "Volquete" : "Precio"}</span>
         <span className="text-right font-display font-extrabold text-verde">
           {conPrecio ? pesos(volquete) : p.tipoCliente === "empresa" ? "Tarifa de tu empresa" : "Lo confirma EKONO"}
         </span>
       </div>
-      {conPrecio && (!soloVolquete || fuera) && (
+      {fuera && (
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <span className="font-bold">Traslado a {p.localidad.trim() || "tu localidad"}</span>
+          <span className="text-right font-display font-extrabold text-verde">A definir</span>
+        </div>
+      )}
+      {(fuera || (conPrecio && !soloVolquete)) && (
         <p className="mt-1 text-sm text-texto/70">
-          {[!soloVolquete && "El resto del pedido te lo confirma EKONO.", fuera && "Es el precio en San Francisco: fuera de la ciudad EKONO te confirma el costo."]
+          {[
+            conPrecio && !soloVolquete && "El resto del pedido te lo confirma EKONO.",
+            fuera && "EKONO analiza el traslado según la distancia y te confirma el total por WhatsApp antes de aprobar el pedido.",
+          ]
             .filter(Boolean)
             .join(" ")}
         </p>

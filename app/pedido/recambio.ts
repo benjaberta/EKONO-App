@@ -133,6 +133,7 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
       recibe: o.nombre_recibe,
       whatsapp: o.whatsapp,
       pago: NOMBRE_PAGO[o.forma_pago] ?? o.forma_pago,
+      fueraDeSF: o.es_en_san_francisco ? undefined : o.localidad ?? "otra localidad",
     });
 
     revalidatePath(`/pedido/${o.codigo_publico}`);
