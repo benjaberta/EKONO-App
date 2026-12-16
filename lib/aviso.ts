@@ -180,3 +180,28 @@ export async function avisarComprobante(d: { id: string; codigo: string; cliente
   const texto = `${d.cliente} subió el comprobante de transferencia del pedido ${d.codigo} (${d.total}).\nRevisá que el pago haya entrado y confirmá la entrega: ${panel}`;
   return enviarMail(`Comprobante de pago · ${d.codigo} · ${d.total}`, html, texto, d.codigo);
 }
+
+/** Respuesta del cliente a la fecha que le propuso EKONO. */
+export async function avisarRespuestaPropuesta(d: { id: string; codigo: string; cliente: string; aceptada: boolean; fecha: string }): Promise<boolean> {
+  const panel = `${urlBase()}/panel/${d.id}`;
+  const titulo = d.aceptada ? "Aceptó la nueva fecha" : "Pidió otra fecha";
+  const detalle = d.aceptada
+    ? `${d.cliente} aceptó la fecha que le propusieron: ${d.fecha}. Ya quedó como fecha de entrega; falta aprobar el pedido.`
+    : `${d.cliente} no puede el ${d.fecha} y pidió otra fecha. Escribile por WhatsApp para coordinar.`;
+  const html = `<!doctype html><html><body style="margin:0;background:#f5f8f5;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f8f5;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden">
+  <tr><td style="background:#eff6ef;padding:20px 28px;border-bottom:3px solid #14934b">
+    <span style="font-size:28px;font-weight:900;color:#14934b;letter-spacing:1px">EKONO</span>
+    <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">${esc(titulo)}</span>
+  </td></tr>
+  <tr><td style="padding:24px 28px 8px">
+    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
+    <div style="color:#5d6f63;font-size:15px;margin-top:6px">${esc(detalle)}</div>
+  </td></tr>
+  <tr><td style="padding:20px 28px 28px" align="center">
+    <a href="${esc(panel)}" style="display:inline-block;background:#14934b;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:10px;letter-spacing:1px">ABRIR EN EL PANEL</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+  return enviarMail(`${d.aceptada ? "✓" : "↺"} ${titulo} · ${d.codigo} · ${d.cliente}`, html, `${detalle}\n${panel}`, d.codigo);
+}

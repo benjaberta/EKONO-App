@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { cambiarEstado, guardarPrecios } from "../actions";
+import { cambiarEstado, guardarPrecios, proponerFecha } from "../actions";
+import { HORARIOS } from "@/lib/pedido";
+import { textoPropuesta } from "@/lib/propuesta";
+import { InputFecha } from "@/components/Formulario";
 import { type Estado, fechaCorta, waCliente, NOMBRE_ITEM, NOMBRE_PAGO, PRECIO_TOTAL, pesos } from "@/lib/panel";
 
 export type ItemPanel = {
@@ -31,12 +34,19 @@ type PedidoPanel = {
   ccHabilitada: boolean;
   comprobante: boolean;
   urlCliente: string; // página donde el cliente ve el pedido y sube el comprobante
+  loAntesPosible: boolean;
+  // Otra fecha propuesta por falta de disponibilidad (y qué respondió el cliente).
+  propuesta: { fecha: string; horario: string | null; respuesta: string | null } | null;
 };
 
 
 function mensajeCliente(p: PedidoPanel, total: number | null) {
   const hola = `Hola ${p.nombre.split(" ")[0]}`;
   const fecha = fechaCorta(p.fecha);
+  if (p.estado === "pendiente_de_aprobacion" && p.propuesta && !p.propuesta.respuesta) {
+    const pedida = p.loAntesPosible ? "los próximos días" : `el ${fecha}`;
+    return `${hola}! Te escribimos de EKONO por tu pedido ${p.codigo}. Para ${pedida} no tenemos disponibilidad, pero te lo podemos llevar el ${textoPropuesta(p.propuesta.fecha, p.propuesta.horario)}. ¿Te sirve? Confirmalo con un toque acá: ${p.urlCliente}`;
+  }
   switch (p.estado as Estado) {
     case "aprobado_pago_anticipado":
       return `${hola}! Tu pedido ${p.codigo} de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, transferí el total y subí el comprobante acá: ${p.urlCliente}`;
@@ -61,6 +71,9 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
   );
   const [motivo, setMotivo] = useState("");
   const [rechazando, setRechazando] = useState(false);
+  const [proponiendo, setProponiendo] = useState(false);
+  const [nuevaFecha, setNuevaFecha] = useState(pedido.propuesta?.fecha ?? "");
+  const [nuevoHorario, setNuevoHorario] = useState(pedido.propuesta?.horario ?? "todo");
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [ocupado, startTransition] = useTransition();
 
@@ -76,7 +89,10 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
       setMsg(null);
       const r = await fn();
       setMsg(r.ok ? { ok: true, texto: exito } : { ok: false, texto: r.error ?? "Algo salió mal." });
-      if (r.ok) setRechazando(false);
+      if (r.ok) {
+        setRechazando(false);
+        setProponiendo(false);
+      }
     });
 
   const guardar = () => guardarPrecios(pedido.id, Object.fromEntries(items.map((i) => [i.id, numero(precios[i.id] ?? "")])));
@@ -144,9 +160,45 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
             {pedido.formaPago === "cuenta_corriente" && !pedido.ccHabilitada && (
               <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">Pidió cuenta corriente pero la empresa no la tiene habilitada.</p>
             )}
+            {pedido.propuesta?.respuesta === "aceptada" && (
+              <p className="rounded-lg bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
+                ✓ El cliente aceptó la fecha propuesta ({textoPropuesta(pedido.propuesta.fecha, pedido.propuesta.horario)}). Ya quedó como fecha de entrega.
+              </p>
+            )}
+            {pedido.propuesta && !pedido.propuesta.respuesta && (
+              <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                Le propusiste el <strong>{textoPropuesta(pedido.propuesta.fecha, pedido.propuesta.horario)}</strong>. Esperando que el cliente la acepte desde su enlace.
+              </p>
+            )}
+            {pedido.propuesta?.respuesta === "otra" && (
+              <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                El cliente no puede el {textoPropuesta(pedido.propuesta.fecha, pedido.propuesta.horario)} y pidió otra fecha. Escribile y, si hace falta, proponé otra.
+              </p>
+            )}
             <button type="button" disabled={ocupado} onClick={aprobar} className={`${btn} bg-verde text-white`}>
               {pedido.formaPago === "transferencia" ? "Aprobar · pedir transferencia" : "Aprobar y confirmar entrega"}
             </button>
+            {!proponiendo ? (
+              <button type="button" onClick={() => setProponiendo(true)} className={`${btn} border-2 border-verde text-verde`}>
+                {pedido.propuesta && pedido.propuesta.respuesta !== "aceptada" ? "Proponer otra fecha" : "Sin lugar ese día · proponer otra fecha"}
+              </button>
+            ) : (
+              <div className="space-y-2 rounded-lg border border-borde p-3">
+                <p className="text-sm font-semibold">¿Qué día le podés llevar el pedido?</p>
+                <InputFecha value={nuevaFecha} onChange={setNuevaFecha} invalido={false} />
+                <select value={nuevoHorario} onChange={(e) => setNuevoHorario(e.target.value)} aria-label="Horario propuesto"
+                  className="w-full rounded-lg border border-borde bg-white px-3 py-2 outline-none focus:border-verde">
+                  {HORARIOS.map((h) => <option key={h.id} value={h.id}>{h.titulo}</option>)}
+                </select>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setProponiendo(false)} className="flex-1 rounded-xl border border-borde py-2 font-semibold">Cancelar</button>
+                  <button type="button" disabled={ocupado}
+                    onClick={() => correr(() => proponerFecha(pedido.id, nuevaFecha, nuevoHorario), "Propuesta guardada. Ahora mandásela con «Escribir al cliente».")}
+                    className="flex-1 rounded-xl bg-verde py-2 font-semibold text-white disabled:opacity-50">Guardar propuesta</button>
+                </div>
+                <p className="text-xs text-suave">El cliente la acepta con un toque desde su enlace y te llega un aviso.</p>
+              </div>
+            )}
           </>
         )}
         {pedido.estado === "aprobado_pago_anticipado" && (
@@ -190,7 +242,10 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
         {rechazando && (
           <div className="space-y-2">
             <label htmlFor="motivo" className="block text-sm font-semibold">Motivo del rechazo</label>
-            <textarea id="motivo" rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: sin disponibilidad para esa fecha"
+            {pedido.estado === "pendiente_de_aprobacion" && (
+              <p className="text-xs text-suave">Si es por falta de lugar ese día, mejor proponé otra fecha.</p>
+            )}
+            <textarea id="motivo" rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: carga no permitida, zona a la que no llegamos"
               className="w-full rounded-lg border border-borde px-3 py-2 outline-none focus:border-error" />
             <div className="flex gap-2">
               <button type="button" onClick={() => setRechazando(false)} className="flex-1 rounded-xl border border-borde py-2 font-semibold">Cancelar</button>

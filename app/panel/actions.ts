@@ -8,6 +8,8 @@ import { type Estado, NOMBRE_ORIGEN } from "@/lib/panel";
 import { type Pedido, type Servicio, serviciosOrdenados, validarPaso } from "@/lib/pedido";
 import { insertarPedido } from "@/lib/guardarPedido";
 import { aplicarEstado } from "@/lib/estados";
+import { hoyArgentina } from "@/lib/guardarPedido";
+import { errorFechaPropuesta, textoPropuesta } from "@/lib/propuesta";
 
 /* ---------- Ingreso ---------- */
 
@@ -66,6 +68,35 @@ export async function guardarPrecios(pedidoId: string, precios: Record<string, n
 }
 
 /** Cambia el estado y deja registro en `cambios_estado_pedido`. */
+/**
+ * Sin disponibilidad para la fecha pedida: EKONO propone otra. El pedido sigue pendiente
+ * hasta que el cliente la acepta (desde su página) o pide otra.
+ */
+export async function proponerFecha(pedidoId: string, fecha: string, horario: string): Promise<ResultadoPanel> {
+  await exigirSesion();
+  const error = errorFechaPropuesta(fecha, horario, hoyArgentina());
+  if (error) return { ok: false, error };
+  const db = supabaseAdmin();
+  const { data: p } = await db.from("pedidos").select("estado").eq("id", pedidoId).maybeSingle();
+  if (!p) return { ok: false, error: "No se encontró el pedido." };
+  if (p.estado !== "pendiente_de_aprobacion") return { ok: false, error: "Solo se propone otra fecha en pedidos pendientes." };
+
+  const { error: e } = await db
+    .from("pedidos")
+    .update({ fecha_propuesta: fecha, horario_propuesto: horario, propuesta_en: new Date().toISOString(), propuesta_respuesta: null, propuesta_respondida_en: null })
+    .eq("id", pedidoId);
+  if (e) return { ok: false, error: "No se pudo guardar la propuesta." };
+  await db.from("cambios_estado_pedido").insert({
+    pedido_id: pedidoId,
+    estado_anterior: p.estado,
+    estado_nuevo: p.estado,
+    motivo: `Se propuso otra fecha: ${textoPropuesta(fecha, horario)}`,
+  });
+  revalidatePath("/panel");
+  revalidatePath(`/panel/${pedidoId}`);
+  return { ok: true };
+}
+
 export async function cambiarEstado(pedidoId: string, nuevo: Estado, motivo?: string): Promise<ResultadoPanel> {
   await exigirSesion();
   const r = await aplicarEstado(pedidoId, nuevo, motivo);
