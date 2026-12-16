@@ -88,7 +88,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
           {manana ? "Todavía no te asignaron camión para mañana." : "Hoy no tenés camión asignado. Consultá con la oficina."}
         </p>
       ) : (
-        <Paradas paradas={paradas} soloVer={manana} />
+        <Paradas paradas={paradas} soloVer={manana} fecha={fecha} />
       )}
     </div>
   );
