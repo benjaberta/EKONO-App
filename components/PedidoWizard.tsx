@@ -452,7 +452,11 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           <Campo id="horario" etiqueta="¿En qué horario pueden recibirlo?" error={errores.horario}>
             <select id="horario" className={inputCls()} value={p.horario} onChange={(e) => set("horario", e.target.value as Pedido["horario"])}>
               {HORARIOS.map((h) => (
-                <option key={h.id} value={h.id}>{h.titulo}</option>
+                // Sábado: solo por la mañana.
+                <option key={h.id} value={h.id}
+                  disabled={!p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && h.id !== "manana"}>
+                  {h.titulo}
+                </option>
               ))}
             </select>
           </Campo>
