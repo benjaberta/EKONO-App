@@ -213,6 +213,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             ccHabilitada: !!empresa?.cuenta_corriente_habilitada,
             comprobante: !!p.comprobante_path,
             urlCliente: urlPedidoCliente(p.codigo_publico),
+            loAntesPosible: !!p.lo_antes_posible,
+            propuesta: p.fecha_propuesta ? { fecha: p.fecha_propuesta, horario: p.horario_propuesto, respuesta: p.propuesta_respuesta } : null,
           }}
           items={items}
         />

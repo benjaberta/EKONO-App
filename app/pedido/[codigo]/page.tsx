@@ -11,6 +11,8 @@ import { nombreTipoPedido, SEGUIMIENTO_ABIERTO, volquetesDe } from "@/lib/recamb
 import { preciosPublicos } from "@/lib/tarifas";
 import PedirRecambio from "./PedirRecambio";
 import SubirComprobante from "./SubirComprobante";
+import PropuestaFecha from "./PropuestaFecha";
+import { textoPropuesta } from "@/lib/propuesta";
 
 export const metadata: Metadata = {
   title: "Tu pedido · EKONO",
@@ -53,12 +55,21 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
+    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
 
-  const estado = ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion;
+  // Propuesta de otra fecha (EKONO no tenía lugar el día pedido).
+  const propuesta = p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta ? textoPropuesta(p.fecha_propuesta, p.horario_propuesto) : null;
+  const estado =
+    propuesta && !p.propuesta_respuesta
+      ? { titulo: "Te propusimos otra fecha", texto: "Respondé acá abajo si te sirve.", paso: 1 }
+      : propuesta && p.propuesta_respuesta === "aceptada"
+        ? { titulo: "Aceptaste la nueva fecha", texto: "EKONO confirma el pedido y te avisa por WhatsApp.", paso: 1 }
+        : propuesta && p.propuesta_respuesta === "otra"
+          ? { titulo: "Pediste otra fecha", texto: "EKONO te escribe por WhatsApp para coordinar el día.", paso: 1 }
+          : (ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion);
   const esperaPago = p.estado === "aprobado_pago_anticipado" && p.forma_pago === "transferencia";
   const total = p.total_estimado == null ? null : Number(p.total_estimado);
   const datosTransferencia = process.env.EKONO_TRANSFERENCIA?.trim();
@@ -108,6 +119,14 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           </ol>
         )}
       </section>
+
+      {propuesta && !p.propuesta_respuesta && (
+        <PropuestaFecha
+          codigo={p.codigo_publico}
+          texto={propuesta}
+          whatsapp={wapp ? enlaceWhatsapp(wapp, `Hola EKONO, por el pedido ${p.codigo_publico}: el ${propuesta} no puedo. ¿Qué otro día tienen?`) : null}
+        />
+      )}
 
       <section className="rounded-xl border border-borde bg-white p-4">
         <h2 className={titulo}>Detalle</h2>
