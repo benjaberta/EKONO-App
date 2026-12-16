@@ -123,7 +123,7 @@ export const HORARIOS: { id: Horario; titulo: string }[] = [
 
 // Ordenanza municipal: los volquetes no pueden quedar en la vía pública el fin de semana.
 export const LUGARES_FINDE: { id: LugarFinde; titulo: string; desc?: string }[] = [
-  { id: "no_finde", titulo: "No lo voy a tener el finde", desc: "Lo retiramos antes." },
+  { id: "no_finde", titulo: "No lo voy a tener el finde", desc: "Lo retiramos en el día." },
   { id: "terreno", titulo: "Adentro del terreno o la obra" },
   { id: "vereda", titulo: "Arriba de la vereda", desc: "Sin cortar el paso de la gente." },
   { id: "lote", titulo: "En un lote de al lado", desc: "Con permiso del dueño." },
@@ -139,6 +139,10 @@ export const diaSemana = (f: string) => {
 
 /** Volquete en la calle: se le informa la ordenanza del fin de semana. */
 export const volqueteEnLaCalle = (p: Pedido) => p.servicios.includes("volquete") && p.ubicacionVolquete === "calle";
+
+/** Volquete en la calle con entrega un sábado: se informa la ordenanza del fin de semana. */
+export const avisoFinde = (p: Pedido) =>
+  volqueteEnLaCalle(p) && !p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6;
 
 /** Dónde dejarlo el fin de semana, si el cliente lo va a tener (no "no lo necesito"). */
 export const lugarFindeAvisar = (l: LugarFinde | null) => (l && l !== "no_finde" ? l : null);
