@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esEstado, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/panel";
+import { connection } from "next/server";
+import { agruparPorDia, cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
 import ActualizarSolo from "./ActualizarSolo";
@@ -38,23 +39,38 @@ type Fila = {
   pedido_items: { servicio: string; cantidad: number }[];
 };
 
+const SELECT =
+  "id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)";
+
+/** Historial: los días ya pasados quedan arriba en estos estados (lo más reciente primero). */
+const HISTORIAL = new Set(["retirado", "rechazado"]);
+const PASO = 200;
+
 async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel">["searchParams"] }) {
   await exigirSesion();
   const sp = await searchParams;
+  await connection();
+  const hoy = hoyAR();
+  // Vista "Por día": todos los pedidos de una fecha de entrega, sea cual sea el estado.
+  const dia = sp.vista === "dia" || esDia(sp.dia as string | undefined) ? (esDia(sp.dia as string | undefined) ? (sp.dia as string) : hoy) : null;
   const filtro = typeof sp.estado === "string" && esEstado(sp.estado) ? sp.estado : "pendiente_de_aprobacion";
+  const limite = Math.min(Math.max(Number(sp.limite) || PASO, PASO), 5000);
+  const ascendente = !HISTORIAL.has(filtro);
 
   const db = supabaseAdmin();
+  const consulta = dia
+    ? db.from("pedidos").select(SELECT).eq("fecha_solicitada", dia).order("creado_en", { ascending: true }).limit(500)
+    : db
+        .from("pedidos")
+        .select(SELECT)
+        .eq("estado", filtro)
+        // Se agrupa por fecha de entrega. A entregar / pendientes: lo más próximo arriba. Retirados / rechazados: lo último arriba.
+        .order("fecha_solicitada", { ascending: ascendente })
+        // Dentro del día: entregados, los que llevan más tiempo en obra primero; el resto, lo último que entró arriba.
+        .order(filtro === "entregado" ? "entregado_en" : "creado_en", { ascending: filtro === "entregado", nullsFirst: true })
+        .limit(limite);
   const [{ data, error }, conteos, { count: nuevos }] = await Promise.all([
-    db
-      .from("pedidos")
-      .select("id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)")
-      .eq("estado", filtro)
-      // A entregar: por fecha. Entregados: los que llevan más días primero. El resto: lo último arriba.
-      .order(filtro === "entrega_confirmada" ? "fecha_solicitada" : filtro === "entregado" ? "entregado_en" : "creado_en", {
-        ascending: filtro === "entrega_confirmada" || filtro === "entregado",
-        nullsFirst: true,
-      })
-      .limit(200),
+    consulta,
     Promise.all(
       ESTADOS.map(async (e) => {
         const { count } = await db.from("pedidos").select("id", { count: "exact", head: true }).eq("estado", e.id);
@@ -65,8 +81,9 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   ]);
   const cuenta = Object.fromEntries(conteos);
   const pedidos = (data ?? []) as Fila[];
-  const volquetesEnObra = filtro === "entregado" ? pedidos.reduce((n, p) => n + volquetesDe(p.pedido_items), 0) : 0;
-  const dias = diasDesde;
+  const volquetesEnObra = !dia && filtro === "entregado" ? pedidos.reduce((n, p) => n + volquetesDe(p.pedido_items), 0) : 0;
+  const grupos = agruparPorDia(pedidos, (p) => p.fecha_solicitada.slice(0, 10), dia ? true : ascendente);
+  const hayMas = !dia && pedidos.length >= limite;
 
   return (
     <>
@@ -86,7 +103,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
       {/* En el celular las pestañas van en grilla, todas a la vista; en la compu, en fila. */}
       <nav aria-label="Filtrar por estado" className="mt-4 grid grid-cols-3 gap-2 pb-2 sm:flex sm:flex-wrap">
         {ESTADOS.map((e) => {
-          const activo = e.id === filtro;
+          const activo = !dia && e.id === filtro;
           return (
             <Link
               key={e.id}
@@ -101,19 +118,50 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
             </Link>
           );
         })}
+        <Link
+          href="/panel?vista=dia"
+          aria-current={dia ? "page" : undefined}
+          className={`col-span-3 rounded-xl border px-1 py-2 text-center text-[13px] font-semibold leading-tight transition sm:rounded-full sm:px-4 sm:text-sm ${
+            dia ? "border-verde bg-verde text-white" : "border-borde bg-white hover:border-verde/50"
+          }`}
+        >
+          📅 Por día
+        </Link>
       </nav>
 
-      {!!nuevos && filtro !== "pendiente_de_aprobacion" && (
+      {!!nuevos && (dia || filtro !== "pendiente_de_aprobacion") && (
         <Link href="/panel?estado=pendiente_de_aprobacion" className="mt-3 block rounded-xl bg-verde px-4 py-3 font-semibold text-white">
           {nuevos === 1 ? "Hay 1 pedido nuevo" : `Hay ${nuevos} pedidos nuevos`} → ver pendientes
         </Link>
+      )}
+
+      {dia && (
+        <div className="mt-4 rounded-2xl border border-borde bg-white p-3">
+          <div className="flex items-center justify-between gap-2">
+            <Link href={`/panel?dia=${sumarDias(dia, -1)}`} className="rounded-lg px-3 py-2 text-sm font-semibold text-suave hover:bg-fondo hover:text-texto" aria-label="Día anterior">
+              ‹ {tituloDia(sumarDias(dia, -1), hoy)}
+            </Link>
+            <p className="text-center font-display text-lg font-extrabold uppercase">{tituloDia(dia, hoy)}</p>
+            <Link href={`/panel?dia=${sumarDias(dia, 1)}`} className="rounded-lg px-3 py-2 text-sm font-semibold text-suave hover:bg-fondo hover:text-texto" aria-label="Día siguiente">
+              {tituloDia(sumarDias(dia, 1), hoy)} ›
+            </Link>
+          </div>
+          <form action="/panel" className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm">
+            <label htmlFor="dia" className="text-suave">Ir a la fecha</label>
+            <input id="dia" type="date" name="dia" defaultValue={dia} className="rounded-lg border border-borde px-2 py-1.5" />
+            <button className="rounded-lg bg-verde px-3 py-1.5 font-semibold text-white">Ver</button>
+            {dia !== hoy && (
+              <Link href="/panel?vista=dia" className="font-semibold text-verde">Volver a hoy</Link>
+            )}
+          </form>
+        </div>
       )}
 
       {error && <p role="alert" className="mt-6 text-error">No se pudieron cargar los pedidos.</p>}
 
       {!error && pedidos.length === 0 && (
         <p className="mt-10 rounded-2xl border border-dashed border-borde bg-white p-8 text-center text-suave">
-          No hay pedidos en «{estadoInfo(filtro).titulo}».
+          {dia ? `No hay pedidos para entregar o retirar el ${fechaCorta(dia)}.` : <>No hay pedidos en «{estadoInfo(filtro).titulo}».</>}
         </p>
       )}
 
@@ -123,61 +171,105 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         </p>
       )}
 
-      <ul className="mt-4 space-y-3">
-        {pedidos.map((p) => (
-          <li key={p.id}>
-            <Link
-              href={`/panel/${p.id}`}
-              className={`block rounded-2xl border bg-white p-4 transition hover:border-verde/60 hover:shadow-sm ${p.visto_en ? "border-borde" : "border-verde ring-1 ring-verde"}`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
-                  {!p.visto_en && <span className="rounded bg-verde px-1.5 py-0.5 text-xs font-bold uppercase text-white">Nuevo</span>}
-                  {p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta && (
-                    <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.propuesta_respuesta === "aceptada" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
-                      {p.propuesta_respuesta === "aceptada" ? "Aceptó nueva fecha" : p.propuesta_respuesta === "otra" ? "Pide otra fecha" : "Fecha propuesta"}
-                    </span>
-                  )}
-                  {p.lugar_finde && p.lugar_finde !== "no_finde" && (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fin de semana</span>
-                  )}
-                  {p.localidad && p.localidad !== "San Francisco" && (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fuera de SF · traslado</span>
-                  )}
-                  {p.tipo !== "nuevo" && (
-                    <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold uppercase text-violet-900">{nombreTipoPedido(p.tipo)}</span>
-                  )}
-                </span>
-                <span className="flex items-center gap-2 text-sm text-suave">
-                  {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Comprobante ✓</span>
-                  )}
-                  {p.estado === "entregado" && p.entregado_en ? (
-                    <span className={(dias(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
-                      {dias(p.entregado_en) === 0 ? "Entregado hoy" : `Entregado hace ${dias(p.entregado_en) === 1 ? "1 día" : `${dias(p.entregado_en)} días`}`}
-                    </span>
-                  ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
-                    <span className="font-semibold text-red-800">Lo antes posible</span>
-                  ) : (
-                    <>{p.tipo === "retiro" ? "Retiro" : "Entrega"} {fechaCorta(p.fecha_solicitada)}</>
-                  )}
-                </span>
-              </div>
-              <p className="mt-1 font-semibold">
-                {p.pedido_items.map((i) => `${cantidadItem(i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
-              </p>
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
-                <span>
-                  {p.tipo_cliente === "industrial" ? `🏭 ${p.razon_social}` : p.nombre_recibe} · {p.localidad ?? "San Francisco"}
-                  {p.origen !== "web" && <> · por {NOMBRE_ORIGEN[p.origen]?.toLowerCase()}</>}
-                </span>
-                <span className="font-semibold text-texto">{pesos(p.total_estimado)}</span>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {grupos.map(([fecha, lista]) => (
+        <section key={fecha} className="mt-6" aria-label={tituloDia(fecha, hoy)}>
+          {!dia && (
+            <h2 className="mb-2 flex items-baseline justify-between gap-2 border-b border-borde pb-1">
+              <span className="font-display text-lg font-extrabold uppercase">
+                {tituloDia(fecha, hoy)}
+                {["Hoy", "Ayer", "Mañana"].includes(tituloDia(fecha, hoy)) && (
+                  <span className="ml-2 text-sm font-semibold normal-case text-suave">{fechaCorta(fecha)}</span>
+                )}
+              </span>
+              <Link href={`/panel?dia=${fecha}`} className="text-sm font-semibold text-suave hover:text-verde">
+                {lista.length} {lista.length === 1 ? "pedido" : "pedidos"} · ver el día ›
+              </Link>
+            </h2>
+          )}
+          <ul className="space-y-3">
+            {lista.map((p) => (
+              <li key={p.id}>
+                <Tarjeta p={p} conEstado={!!dia} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {hayMas && (
+        <Link
+          href={`/panel?estado=${filtro}&limite=${limite + PASO}`}
+          className="mt-6 block rounded-xl border border-borde bg-white px-4 py-3 text-center font-semibold hover:border-verde/50"
+        >
+          {ascendente ? "Ver más días" : "Ver días anteriores"}
+        </Link>
+      )}
     </>
+  );
+}
+
+/** Estado en singular para la etiqueta de cada pedido en la vista por día. */
+const UNO: Record<string, string> = {
+  pendiente_de_aprobacion: "Pendiente",
+  aprobado_pago_anticipado: "Espera pago",
+  entrega_confirmada: "A entregar",
+  entregado: "Entregado",
+  retirado: "Retirado",
+  rechazado: "Rechazado",
+};
+
+function Tarjeta({ p, conEstado }: { p: Fila; conEstado: boolean }) {
+  return (
+    <Link
+      href={`/panel/${p.id}`}
+      className={`block rounded-2xl border bg-white p-4 transition hover:border-verde/60 hover:shadow-sm ${p.visto_en ? "border-borde" : "border-verde ring-1 ring-verde"}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
+          {conEstado && <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${estadoInfo(p.estado).color}`}>{UNO[p.estado] ?? estadoInfo(p.estado).corto}</span>}
+          {!p.visto_en && <span className="rounded bg-verde px-1.5 py-0.5 text-xs font-bold uppercase text-white">Nuevo</span>}
+          {p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta && (
+            <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.propuesta_respuesta === "aceptada" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+              {p.propuesta_respuesta === "aceptada" ? "Aceptó nueva fecha" : p.propuesta_respuesta === "otra" ? "Pide otra fecha" : "Fecha propuesta"}
+            </span>
+          )}
+          {p.lugar_finde && p.lugar_finde !== "no_finde" && (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fin de semana</span>
+          )}
+          {p.localidad && p.localidad !== "San Francisco" && (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fuera de SF · traslado</span>
+          )}
+          {p.tipo !== "nuevo" && (
+            <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold uppercase text-violet-900">{nombreTipoPedido(p.tipo)}</span>
+          )}
+        </span>
+        <span className="flex items-center gap-2 text-sm text-suave">
+          {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && (
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Comprobante ✓</span>
+          )}
+          {p.estado === "entregado" && p.entregado_en ? (
+            <span className={(diasDesde(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
+              {diasDesde(p.entregado_en) === 0 ? "Entregado hoy" : `Entregado hace ${diasDesde(p.entregado_en) === 1 ? "1 día" : `${diasDesde(p.entregado_en)} días`}`}
+            </span>
+          ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
+            <span className="font-semibold text-red-800">Lo antes posible</span>
+          ) : (
+            <>{p.tipo === "retiro" ? "Retiro" : "Entrega"} {fechaCorta(p.fecha_solicitada)}</>
+          )}
+        </span>
+      </div>
+      <p className="mt-1 font-semibold">
+        {p.pedido_items.map((i) => `${cantidadItem(i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
+      </p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
+        <span>
+          {p.tipo_cliente === "industrial" ? `🏭 ${p.razon_social}` : p.nombre_recibe} · {p.localidad ?? "San Francisco"}
+          {p.origen !== "web" && <> · por {NOMBRE_ORIGEN[p.origen]?.toLowerCase()}</>}
+        </span>
+        <span className="font-semibold text-texto">{pesos(p.total_estimado)}</span>
+      </div>
+    </Link>
+          
   );
 }
