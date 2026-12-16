@@ -23,7 +23,7 @@ export async function ingresarConCodigo(_: { error: string }, datos: FormData) {
 /** La parada tiene que ser de hoy y del camión en el que va el chofer. */
 async function paradaPropia(pedidoId: string) {
   const ch = await exigirChofer();
-  if (!UUID.test(pedidoId)) return { error: "Parada inválida." } as const;
+  if (!UUID.test(pedidoId)) return { error: "Entrega inválida." } as const;
   const hoy = hoyArgentina();
   const camion = await camionDelDia(ch, hoy);
   const { data: p } = await supabaseAdmin()
@@ -31,7 +31,7 @@ async function paradaPropia(pedidoId: string) {
     .select("id, codigo_publico, estado, tipo, camion_id, ruta_fecha, forma_pago")
     .eq("id", pedidoId)
     .maybeSingle();
-  if (!p || !camion || p.camion_id !== camion.id || p.ruta_fecha !== hoy) return { error: "Esta parada ya no está en tu hoja de hoy. Actualizá la pantalla." } as const;
+  if (!p || !camion || p.camion_id !== camion.id || p.ruta_fecha !== hoy) return { error: "Esta entrega ya no está en tu hoja de hoy. Actualizá la pantalla." } as const;
   return { ch, p } as const;
 }
 
@@ -48,7 +48,7 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null): Pro
   const r = await paradaPropia(pedidoId);
   if ("error" in r) return { ok: false, error: r.error! };
   const { ch, p } = r;
-  if (p.estado !== "entrega_confirmada") return { ok: false, error: "Esta parada ya estaba marcada." };
+  if (p.estado !== "entrega_confirmada") return { ok: false, error: "Esta entrega ya estaba marcada." };
   const monto = p.forma_pago === "efectivo" && cobrado != null && Number.isFinite(cobrado) && cobrado >= 0 ? Math.round(cobrado) : null;
   if (monto != null && monto > 100_000_000) return { ok: false, error: "Revisá el monto cobrado." };
 

@@ -141,7 +141,7 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
           <p className="text-sm text-suave">{c.choferes.length ? c.choferes.map((x) => x.nombre).join(" y ") : "Sin chofer"}</p>
         </div>
         <div className="text-right">
-          <p className="text-sm font-bold">{c.paradas.length ? `${hechas} de ${c.paradas.length}` : "0 paradas"}</p>
+          <p className="text-sm font-bold">{c.paradas.length ? `${hechas} de ${c.paradas.length}` : "0 entregas"}</p>
           <button type="button" onClick={() => { setElegidos(c.choferes.map((x) => x.id)); setEditando(!editando); }} className="text-xs font-semibold text-verde">{editando ? "Cerrar" : "¿Quién va?"}</button>
         </div>
       </div>

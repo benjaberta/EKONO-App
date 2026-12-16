@@ -19,7 +19,7 @@ const MOTIVOS = ["No había nadie", "El acceso estaba cerrado", "No había lugar
 export default function Paradas({ paradas, soloVer }: { paradas: ParadaChofer[]; soloVer: boolean }) {
   const hechas = paradas.filter(hecha).length;
   if (!paradas.length)
-    return <p className="rounded-2xl border border-dashed border-borde bg-white p-5 text-center text-suave">{soloVer ? "Todavía no hay paradas para mañana." : "No tenés paradas por ahora. Si te agregan alguna, aparece acá sola."}</p>;
+    return <p className="rounded-2xl border border-dashed border-borde bg-white p-5 text-center text-suave">{soloVer ? "Todavía no hay entregas para mañana." : "No tenés entregas por ahora. Si te agregan alguna, aparece acá sola."}</p>;
   return (
     <div className="space-y-3">
       {!soloVer && (
