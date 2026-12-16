@@ -2,7 +2,7 @@
 
 // Piezas de formulario compartidas por el pedido nuevo y el pedido de recambio/retiro.
 
-import { useEffect, useRef } from "react";
+import { useState } from "react";
 import { IconoCalendario } from "@/components/Iconos";
 
 /** Fecha de hoy en Argentina, formato yyyy-mm-dd. */
@@ -67,41 +67,106 @@ export function Campo({ id, etiqueta, error, children }: { id: string; etiqueta:
   );
 }
 
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const DIAS = ["L", "M", "M", "J", "V", "S", "D"];
+const MESES_ADELANTE = 6;
+
+/** Suma meses a "yyyy-mm". */
+function otroMes(ym: string, n: number) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Elegir el día de entrega con un calendario propio: los domingos (y los días pasados) no
+ * se pueden tocar, y los sábados avisan que es solo por la mañana. Así nadie llega al final
+ * del pedido con un día que no sirve.
+ */
 export function InputFecha({ value, onChange, invalido }: { value: string; onChange: (v: string) => void; invalido: boolean }) {
-  const ref = useRef<HTMLInputElement>(null);
-  // La fecha mínima se calcula en el navegador (no durante el prerender).
-  useEffect(() => {
-    if (ref.current) ref.current.min = hoyAR();
-  }, []);
-  // El calendario nativo de iPhone se sale de la pantalla y muestra la fecha en inglés.
-  // Por eso el campo real queda invisible encima de una caja propia: al tocarla se abre
-  // el calendario del celular, y la fecha elegida se muestra en castellano.
+  const [abierto, setAbierto] = useState(false);
+  const [hoy, setHoy] = useState("");
+  const [mes, setMes] = useState("");
   const texto = value ? fechaLarga(value) : "";
+
+  // "Hoy" se calcula al abrir (en el navegador), no durante el prerender.
+  const alternar = () => {
+    const h = hoyAR();
+    setHoy(h);
+    setMes((value || h).slice(0, 7));
+    setAbierto((a) => !a);
+  };
+
+  const celdas: (string | null)[] = [];
+  if (abierto && mes) {
+    const [y, m] = mes.split("-").map(Number);
+    const primero = (new Date(y, m - 1, 1).getDay() + 6) % 7; // lunes = 0
+    const dias = new Date(y, m, 0).getDate();
+    for (let i = 0; i < primero; i++) celdas.push(null);
+    for (let d = 1; d <= dias; d++) celdas.push(`${mes}-${String(d).padStart(2, "0")}`);
+  }
+  const mesHoy = hoy.slice(0, 7);
+  const [anio, nroMes] = mes ? mes.split("-").map(Number) : [0, 1];
+
   return (
-    <div className="relative">
-      <input
-        ref={ref}
+    <div>
+      <button
+        type="button"
         id="fecha"
-        type="date"
-        value={value}
-        aria-invalid={invalido}
-        onChange={(e) => onChange(e.target.value)}
-        onClick={() => {
-          try {
-            ref.current?.showPicker?.();
-          } catch {
-            // Algunos navegadores no lo permiten: igual abren el calendario al tocar.
-          }
-        }}
-        className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-      />
-      <div
-        aria-hidden
-        className={`${inputCls(invalido ? "x" : undefined)} flex items-center justify-between gap-3 peer-focus:border-verde peer-focus:ring-2 peer-focus:ring-verde/20`}
+        onClick={alternar}
+        aria-expanded={abierto}
+        className={`${inputCls(invalido ? "x" : undefined)} flex items-center justify-between gap-3 text-left`}
       >
         <span className={texto ? "first-letter:uppercase" : "text-suave/70"}>{texto || "Elegí el día"}</span>
         <IconoCalendario className="h-5 w-5 shrink-0 text-verde" />
-      </div>
+      </button>
+      {abierto && (
+        <div className="mt-2 rounded-xl border border-borde bg-white p-3 shadow-sm" role="group" aria-label="Calendario de entregas">
+          <div className="mb-2 flex items-center justify-between">
+            <button type="button" onClick={() => setMes(otroMes(mes, -1))} disabled={mes <= mesHoy}
+              className="rounded-lg px-3 py-1.5 text-lg font-bold text-verde disabled:opacity-25" aria-label="Mes anterior">‹</button>
+            <span className="font-semibold">{MESES[nroMes - 1].replace(/^./, (c) => c.toUpperCase())} {anio}</span>
+            <button type="button" onClick={() => setMes(otroMes(mes, 1))} disabled={mes >= otroMes(mesHoy, MESES_ADELANTE)}
+              className="rounded-lg px-3 py-1.5 text-lg font-bold text-verde disabled:opacity-25" aria-label="Mes siguiente">›</button>
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {DIAS.map((d, i) => (
+              <span key={i} className={`py-1 text-xs font-semibold ${i === 6 ? "text-suave/50" : "text-suave"}`}>{d}</span>
+            ))}
+            {celdas.map((iso, i) => {
+              if (!iso) return <span key={i} />;
+              const dow = i % 7; // 0 = lunes … 6 = domingo
+              const domingo = dow === 6;
+              const bloqueado = iso < hoy || domingo;
+              const elegido = iso === value;
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  disabled={bloqueado}
+                  onClick={() => {
+                    onChange(iso);
+                    setAbierto(false);
+                  }}
+                  aria-label={`${fechaLarga(iso)}${domingo ? " (sin entregas)" : dow === 5 ? " (solo por la mañana)" : ""}`}
+                  aria-pressed={elegido}
+                  className={`relative rounded-lg py-2 text-[0.95rem] ${
+                    elegido
+                      ? "bg-verde font-bold text-white"
+                      : bloqueado
+                        ? `text-suave/40 ${domingo ? "line-through" : ""}`
+                        : "font-semibold hover:bg-sel"
+                  }`}
+                >
+                  {Number(iso.slice(8))}
+                  {dow === 5 && !bloqueado && <span className={`absolute inset-x-0 bottom-0.5 text-[0.55rem] leading-none ${elegido ? "text-white" : "text-verde"}`}>mañana</span>}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-xs text-suave">Los domingos no hay entregas. Los sábados, solo por la mañana.</p>
+        </div>
+      )}
     </div>
   );
 }
