@@ -1,3 +1,4 @@
+import { numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
 import { nombreLugarFinde, type LugarFinde } from "@/lib/pedido";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -28,10 +29,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const db = supabaseAdmin();
   const { data: p } = await db
     .from("pedidos")
-    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado)")
+    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado), ordenes_entrega(numero, recibio, sin_firma)")
     .eq("id", id)
     .single();
   if (!p) notFound();
+  const orden = (Array.isArray(p.ordenes_entrega) ? p.ordenes_entrega[0] : p.ordenes_entrega) as { numero: number; recibio: string | null; sin_firma: string | null } | null | undefined;
 
   // ¿La empresa está registrada? (para tarifas propias y cuenta corriente)
   const { data: empresa } = p.cuit
@@ -150,6 +152,15 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
               <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
               {p.cobrado_monto != null && (
                 <div className={fila}><dt className="text-suave">Cobró el chofer</dt><dd className="text-right font-semibold">{pesos(Number(p.cobrado_monto))} en efectivo</dd></div>
+              )}
+              {orden && (
+                <div className={fila}>
+                  <dt className="text-suave">{tituloOrden(p.tipo)}</dt>
+                  <dd className="text-right">
+                    <a href={rutaOrden(p.codigo_publico)} target="_blank" rel="noreferrer" className="font-semibold text-verde">Nº {numeroOrden(orden.numero)}</a>
+                    <span className="block text-sm text-suave">{orden.recibio ? `Firmó ${orden.recibio}` : `Sin firma · ${orden.sin_firma}`}</span>
+                  </dd>
+                </div>
               )}
               {p.problema && p.estado === "entrega_confirmada" && (
                 <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">⚠ No se pudo — {p.problema}</div>
