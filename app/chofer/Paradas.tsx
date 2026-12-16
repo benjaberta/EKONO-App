@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { NOMBRE_ITEM, NOMBRE_HORARIO, pesos, waCliente } from "@/lib/panel";
 import { ACCION, mapaParada, type Parada } from "@/lib/rutas";
 import { marcarHecha, reportarProblema } from "./actions";
+import { useEntregasNuevas } from "./nuevas";
 
 export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null };
 
@@ -16,12 +17,24 @@ const COLOR: Record<string, string> = {
 const hecha = (p: Parada) => p.estado === "entregado" || p.estado === "retirado";
 const MOTIVOS = ["No había nadie", "El acceso estaba cerrado", "No había lugar", "El cliente lo canceló"];
 
-export default function Paradas({ paradas, soloVer }: { paradas: ParadaChofer[]; soloVer: boolean }) {
+export default function Paradas({ paradas, soloVer, fecha }: { paradas: ParadaChofer[]; soloVer: boolean; fecha: string }) {
   const hechas = paradas.filter(hecha).length;
+  const { nuevas, marcarVistas } = useEntregasNuevas(paradas.map((p) => p.id), fecha, !soloVer);
   if (!paradas.length)
     return <p className="rounded-2xl border border-dashed border-borde bg-white p-5 text-center text-suave">{soloVer ? "Todavía no hay entregas para mañana." : "No tenés entregas por ahora. Si te agregan alguna, aparece acá sola."}</p>;
   return (
     <div className="space-y-3">
+      {nuevas.length > 0 && (
+        <div role="status" className="flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
+          <button type="button" onClick={() => document.getElementById(`entrega-${nuevas[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} className="text-left font-bold">
+            🔔 Te {nuevas.length === 1 ? "sumaron 1 entrega nueva" : `sumaron ${nuevas.length} entregas nuevas`}
+            <span className="block text-sm font-semibold text-verde underline">Ver</span>
+          </button>
+          <button type="button" onClick={marcarVistas} className="shrink-0 rounded-xl bg-verde px-4 py-2.5 text-sm font-bold text-white">
+            Entendido
+          </button>
+        </div>
+      )}
       {!soloVer && (
         <div>
           <div className="flex justify-between text-sm font-semibold">
@@ -34,14 +47,14 @@ export default function Paradas({ paradas, soloVer }: { paradas: ParadaChofer[];
       )}
       <ol className="space-y-3">
         {paradas.map((p, i) => (
-          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} />
+          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} nueva={nuevas.includes(p.id)} />
         ))}
       </ol>
     </div>
   );
 }
 
-function Tarjeta({ p, n, soloVer }: { p: ParadaChofer; n: number; soloVer: boolean }) {
+function Tarjeta({ p, n, soloVer, nueva }: { p: ParadaChofer; n: number; soloVer: boolean; nueva: boolean }) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
   const [paso, setPaso] = useState<"" | "cobro" | "problema">("");
@@ -65,11 +78,12 @@ function Tarjeta({ p, n, soloVer }: { p: ParadaChofer; n: number; soloVer: boole
   const boton = "flex-1 whitespace-nowrap rounded-xl border border-borde bg-white px-2 py-3 text-center text-sm font-bold";
 
   return (
-    <li className={`rounded-2xl border bg-white p-4 ${listo ? "border-emerald-200 opacity-75" : p.problema ? "border-red-300" : "border-borde"}`}>
+    <li id={`entrega-${p.id}`} className={`scroll-mt-4 rounded-2xl border bg-white p-4 ${listo ? "border-emerald-200 opacity-75" : p.problema ? "border-red-300" : nueva ? "border-2 border-amber-400" : "border-borde"}`}>
       <div className="flex items-start gap-3">
         <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ${listo ? "bg-verde text-white" : "bg-[#f5f8f5]"}`}>{listo ? "✓" : n}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
+            {nueva && !listo && <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-extrabold tracking-wide text-amber-950">NUEVA</span>}
             <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold tracking-wide ${COLOR[p.tipo] ?? COLOR.nuevo}`}>{ACCION[p.tipo] ?? "ENTREGA"}</span>
             <span className="font-bold">{que}</span>
           </div>
