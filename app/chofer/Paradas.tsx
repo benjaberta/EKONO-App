@@ -7,7 +7,7 @@ import { ACCION, mapaParada, type Parada } from "@/lib/rutas";
 import { marcarHecha, reportarProblema } from "./actions";
 import { useEntregasNuevas } from "./nuevas";
 import FirmaOrden from "./FirmaOrden";
-import { numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
+import { mensajeOrden, numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
 
 export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null; orden: number | null };
 
@@ -67,7 +67,11 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
   const [error, setError] = useState("");
   const listo = hecha(p);
   const efectivo = p.formaPago === "efectivo";
-  const verbo = p.tipo === "retiro" ? "Retirado" : "Entregado";
+  const esRetiro = p.tipo === "retiro";
+  const verbo = esRetiro ? "Retirado" : "Entregado";
+  const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
+  // WhatsApp al cliente con la orden (se arma antes: el enlace no depende del número).
+  const waOrden = `https://wa.me/${waCliente(p.whatsapp)}?text=${encodeURIComponent(mensajeOrden(base, p.codigo, que, p.direccion))}`;
 
   const correr = (f: () => Promise<{ ok: boolean; error?: string }>) =>
     empezar(async () => {
@@ -78,7 +82,6 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
       router.refresh();
     });
 
-  const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
   const boton = "flex-1 whitespace-nowrap rounded-xl border border-borde bg-white px-2 py-3 text-center text-sm font-bold";
 
   return (
@@ -106,12 +109,12 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
                   <span>{tituloOrden(p.tipo)} Nº {numeroOrden(p.orden)}</span>
                   <a href={rutaOrden(p.codigo)} target="_blank" rel="noreferrer" className="text-verde underline">Ver</a>
                   <a
-                    href={`https://wa.me/${waCliente(p.whatsapp)}?text=${encodeURIComponent(`Hola! Te dejamos la ${tituloOrden(p.tipo).toLowerCase()} de EKONO: ${base}${rutaOrden(p.codigo)}`)}`}
+                    href={waOrden}
                     target="_blank"
                     rel="noreferrer"
                     className="text-verde underline"
                   >
-                    Mandar al cliente
+                    Volver a mandar
                   </a>
                 </p>
               )}
@@ -145,7 +148,7 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
               <button
                 type="button"
                 disabled={pendiente}
-                onClick={() => setPaso(efectivo ? "cobro" : "firma")}
+                onClick={() => (efectivo ? setPaso("cobro") : esRetiro ? correr(() => marcarHecha(p.id, null, null)) : setPaso("firma"))}
                 className="flex-[2] rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50"
               >
                 ✓ {verbo}
@@ -169,11 +172,11 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
                   aria-label="Monto cobrado"
                 />
               </div>
-              <button type="button" disabled={pendiente || !monto} onClick={() => { setCobrado(Number(monto)); setPaso("firma"); }} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
+              <button type="button" disabled={pendiente || !monto} onClick={() => (esRetiro ? correr(() => marcarHecha(p.id, Number(monto), null)) : (setCobrado(Number(monto)), setPaso("firma")))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
                 Cobré {monto ? pesos(Number(monto)) : ""} · {verbo}
               </button>
               <div className="flex justify-between text-sm font-semibold">
-                <button type="button" disabled={pendiente} onClick={() => { setCobrado(null); setPaso("firma"); }} className="text-suave">{verbo}, pero no cobré</button>
+                <button type="button" disabled={pendiente} onClick={() => (esRetiro ? correr(() => marcarHecha(p.id, null, null)) : (setCobrado(null), setPaso("firma")))} className="text-suave">{verbo}, pero no cobré</button>
                 <button type="button" onClick={() => setPaso("")} className="text-suave">Volver</button>
               </div>
             </div>
@@ -184,6 +187,7 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
               p={p}
               verbo={verbo}
               pendiente={pendiente}
+              whatsapp={waOrden}
               onConfirmar={(orden) => correr(() => marcarHecha(p.id, efectivo ? cobrado : null, orden))}
               onVolver={() => setPaso(efectivo ? "cobro" : "")}
             />

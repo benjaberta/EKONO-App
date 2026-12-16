@@ -2,23 +2,27 @@
 
 import { useRef, useState } from "react";
 import { NOMBRE_ITEM } from "@/lib/panel";
-import { MOTIVOS_SIN_FIRMA, tituloOrden, type DatosOrden } from "@/lib/orden";
+import { SIN_CLIENTE, tituloOrden, type DatosOrden } from "@/lib/orden";
 import type { ParadaChofer } from "./Paradas";
 
 /**
  * La orden de entrega en el celular del chofer: quien recibe ve qué se le entrega, firma con el
- * dedo y pone su nombre. Si no hay nadie, el chofer deja el motivo.
+ * dedo y pone su nombre. Si el cliente no está, se entrega igual. En los dos casos el mismo toque
+ * marca la entrega y abre WhatsApp con la orden para el cliente (el chofer solo toca Enviar).
  */
 export default function FirmaOrden({
   p,
   verbo,
   pendiente,
+  whatsapp,
   onConfirmar,
   onVolver,
 }: {
   p: ParadaChofer;
   verbo: string;
   pendiente: boolean;
+  /** Enlace de WhatsApp al cliente con la orden. */
+  whatsapp: string;
   onConfirmar: (orden: DatosOrden) => void;
   onVolver: () => void;
 }) {
@@ -26,8 +30,6 @@ export default function FirmaOrden({
   const dibujando = useRef(false);
   const [firmado, setFirmado] = useState(false);
   const [recibio, setRecibio] = useState("");
-  const [sinFirma, setSinFirma] = useState(false);
-  const [motivo, setMotivo] = useState("");
 
   // El lienzo se ajusta a la pantalla (nítido en celulares) la primera vez que se toca.
   const preparar = () => {
@@ -102,6 +104,7 @@ export default function FirmaOrden({
   };
 
   const que = p.items.map((it) => ({ cantidad: it.cantidad, texto: NOMBRE_ITEM[it.servicio] ?? it.servicio }));
+  const listoParaFirmar = !pendiente && firmado && recibio.trim().length >= 2;
   const confirmar = "w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50";
 
   return (
@@ -119,87 +122,62 @@ export default function FirmaOrden({
         </ul>
       </div>
 
-      {!sinFirma ? (
-        <>
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <p className="font-bold">Firma de quien recibe</p>
-              {firmado && (
-                <button type="button" onClick={borrar} className="text-sm font-semibold text-suave">
-                  Borrar
-                </button>
-              )}
-            </div>
-            <div className="relative">
-              <canvas
-                ref={lienzo}
-                onPointerDown={empezar}
-                onPointerMove={mover}
-                onPointerUp={terminar}
-                onPointerCancel={terminar}
-                aria-label="Recuadro para firmar con el dedo"
-                className="block h-40 w-full touch-none rounded-lg border-2 border-dashed border-borde bg-white"
-              />
-              {!firmado && <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-suave/70">Firmá acá con el dedo</span>}
-            </div>
-          </div>
-          <input
-            value={recibio}
-            onChange={(e) => setRecibio(e.target.value)}
-            placeholder="Aclaración: nombre de quien recibe"
-            maxLength={80}
-            autoComplete="off"
-            className="w-full rounded-lg border border-borde bg-white px-3 py-3"
-            aria-label="Aclaración"
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <p className="font-bold">Firma de quien recibe</p>
+          {firmado && (
+            <button type="button" onClick={borrar} className="text-sm font-semibold text-suave">
+              Borrar
+            </button>
+          )}
+        </div>
+        <div className="relative">
+          <canvas
+            ref={lienzo}
+            onPointerDown={empezar}
+            onPointerMove={mover}
+            onPointerUp={terminar}
+            onPointerCancel={terminar}
+            aria-label="Recuadro para firmar con el dedo"
+            className="block h-40 w-full touch-none rounded-lg border-2 border-dashed border-borde bg-white"
           />
-          <button
-            type="button"
-            disabled={pendiente || !firmado || recibio.trim().length < 2}
-            onClick={() => onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() })}
-            className={confirmar}
-          >
-            ✓ Confirmar · {verbo}
-          </button>
-          <div className="flex justify-between text-sm font-semibold">
-            <button type="button" onClick={() => setSinFirma(true)} className="text-suave">
-              No hay nadie para firmar
-            </button>
-            <button type="button" onClick={onVolver} className="text-suave">
-              Volver
-            </button>
-          </div>
-        </>
+          {!firmado && <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-suave/70">Firmá acá con el dedo</span>}
+        </div>
+      </div>
+      <input
+        value={recibio}
+        onChange={(e) => setRecibio(e.target.value)}
+        placeholder="Aclaración: nombre de quien recibe"
+        maxLength={80}
+        autoComplete="off"
+        className="w-full rounded-lg border border-borde bg-white px-3 py-3"
+        aria-label="Aclaración"
+      />
+      {/* Un solo toque: marca la entrega y abre WhatsApp con la orden para el cliente. */}
+      {listoParaFirmar ? (
+        <a href={whatsapp} target="_blank" rel="noreferrer" onClick={() => onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() })} className={`${confirmar} block text-center`}>
+          ✓ {verbo} y mandar orden
+        </a>
       ) : (
-        <>
-          <p className="font-bold">¿Por qué no se firma?</p>
-          <div className="flex flex-wrap gap-2">
-            {MOTIVOS_SIN_FIRMA.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setMotivo(m)}
-                className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${motivo === m ? "border-verde bg-verde text-white" : "border-borde bg-white"}`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-          <input
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-            placeholder="U otra cosa…"
-            maxLength={280}
-            className="w-full rounded-lg border border-borde bg-white px-3 py-2.5"
-            aria-label="Motivo"
-          />
-          <button type="button" disabled={pendiente || motivo.trim().length < 3} onClick={() => onConfirmar({ sinFirma: motivo.trim() })} className={confirmar}>
-            ✓ {verbo} sin firma
-          </button>
-          <button type="button" onClick={() => setSinFirma(false)} className="w-full text-sm font-semibold text-suave">
-            Volver a la firma
-          </button>
-        </>
+        <button type="button" disabled className={confirmar}>
+          ✓ {verbo} y mandar orden
+        </button>
       )}
+      <a
+        href={whatsapp}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => {
+          if (pendiente) return e.preventDefault();
+          onConfirmar({ sinFirma: SIN_CLIENTE });
+        }}
+        className="block w-full rounded-xl border-2 border-verde bg-white px-4 py-3 text-center font-bold text-verde"
+      >
+        El cliente no está · {verbo.toLowerCase()} y mandarle la orden
+      </a>
+      <button type="button" onClick={onVolver} className="w-full text-sm font-semibold text-suave">
+        Volver
+      </button>
     </div>
   );
 }

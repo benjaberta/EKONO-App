@@ -116,7 +116,7 @@ async function Orden({ params }: { params: PageProps<"/pedido/[codigo]/orden">["
               <p className="text-center text-xs text-suave">Aclaración</p>
             </>
           ) : (
-            <p className="mt-2 font-semibold">Sin firma · {o.sin_firma}</p>
+            <p className="mt-2 font-semibold">{o.sin_firma}</p>
           )}
           {chofer && <p className="mt-3 text-sm text-suave">{p.tipo === "retiro" ? "Retiró" : "Entregó"}: {chofer} (EKONO)</p>}
         </section>

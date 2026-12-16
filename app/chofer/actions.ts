@@ -47,10 +47,10 @@ const listo = (pedidoId: string): Resultado => {
 const FIRMA = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 
 /**
- * Entregado (o retirado, si es un retiro), con su orden de entrega: firma de quien recibe o,
- * si no hay nadie, el motivo. `cobrado`: lo que cobró en efectivo, o null si no cobró.
+ * Entregado (o retirado, si es un retiro). Las entregas llevan su orden de entrega: firma de quien
+ * recibe o, si no está, cómo quedó. Los retiros no. `cobrado`: lo que cobró en efectivo, o null.
  */
-export async function marcarHecha(pedidoId: string, cobrado: number | null, orden: DatosOrden): Promise<Resultado> {
+export async function marcarHecha(pedidoId: string, cobrado: number | null, orden: DatosOrden | null): Promise<Resultado> {
   const r = await paradaPropia(pedidoId);
   if ("error" in r) return { ok: false, error: r.error! };
   const { ch, p } = r;
@@ -58,7 +58,18 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null, orde
   const monto = p.forma_pago === "efectivo" && cobrado != null && Number.isFinite(cobrado) && cobrado >= 0 ? Math.round(cobrado) : null;
   if (monto != null && monto > 100_000_000) return { ok: false, error: "Revisá el monto cobrado." };
 
-  // La orden de entrega: firma + aclaración, o el motivo por el que no se firmó.
+  const db = supabaseAdmin();
+  const nuevo = p.tipo === "retiro" ? "retirado" : "entregado";
+  const cobro = p.forma_pago !== "efectivo" ? "" : monto != null ? ` · cobró ${pesos(monto)} en efectivo` : " · no cobró";
+  const extra = { hecho_por_chofer_id: ch.id, cobrado_monto: monto, cobrado_en: monto != null ? new Date().toISOString() : null, problema: null, problema_en: null };
+
+  if (p.tipo === "retiro") {
+    const res = await aplicarEstado(pedidoId, nuevo, `Marcado por ${ch.nombre} desde la app${cobro}`, extra);
+    return res.ok ? listo(pedidoId) : res;
+  }
+
+  // La orden de entrega: firma + aclaración, o que el cliente no estaba.
+  if (!orden) return { ok: false, error: "Falta la orden de entrega." };
   const fila =
     orden && "firma" in orden
       ? { recibio: String(orden.recibio ?? "").trim().slice(0, 80), firma_png: String(orden.firma ?? ""), sin_firma: null }
@@ -68,7 +79,6 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null, orde
     if (!FIRMA.test(fila.firma_png) || fila.firma_png.length > 300_000) return { ok: false, error: "La firma no se pudo leer. Borrala y firmá de nuevo." };
   } else if ((fila.sin_firma ?? "").length < 3) return { ok: false, error: "Contá por qué no se firmó." };
 
-  const db = supabaseAdmin();
   const { data: creada, error: eOrden } = await db
     .from("ordenes_entrega")
     .insert({ pedido_id: p.id, chofer_id: ch.id, ...fila })
@@ -76,17 +86,8 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null, orde
     .single();
   if (eOrden || !creada) return { ok: false, error: "No se pudo guardar la orden. Probá de nuevo." };
 
-  const nuevo = p.tipo === "retiro" ? "retirado" : "entregado";
-  const cobro = p.forma_pago !== "efectivo" ? "" : monto != null ? ` · cobró ${pesos(monto)} en efectivo` : " · no cobró";
-  const ahora = new Date().toISOString();
   const firma = fila.firma_png ? ` · firmó ${fila.recibio}` : ` · sin firma (${fila.sin_firma})`;
-  const res = await aplicarEstado(pedidoId, nuevo, `Marcado por ${ch.nombre} desde la app${cobro} · orden Nº ${numeroOrden(creada.numero)}${firma}`, {
-    hecho_por_chofer_id: ch.id,
-    cobrado_monto: monto,
-    cobrado_en: monto != null ? ahora : null,
-    problema: null,
-    problema_en: null,
-  });
+  const res = await aplicarEstado(pedidoId, nuevo, `Marcado por ${ch.nombre} desde la app${cobro} · orden Nº ${numeroOrden(creada.numero)}${firma}`, extra);
   if (!res.ok) {
     await db.from("ordenes_entrega").delete().eq("numero", creada.numero);
     return res;
