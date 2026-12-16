@@ -1,3 +1,4 @@
+import { nombreLugarFinde, type LugarFinde } from "@/lib/pedido";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -132,6 +133,9 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega</h2>
             <dl className="mt-1 divide-y divide-borde text-[0.95rem]">
               <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{p.lo_antes_posible && <span className="mr-1.5 rounded bg-red-100 px-1.5 text-xs font-bold text-red-900">LO ANTES POSIBLE</span>}{p.lo_antes_posible ? `pedido el ${fechaCorta(p.fecha_solicitada)}` : fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</dd></div>
+              {p.lugar_finde && p.lugar_finde !== "no_finde" && (
+                <div className={fila}><dt className="text-suave">Fin de semana</dt><dd className="text-right"><span className="rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">ordenanza</span> {nombreLugarFinde(p.lugar_finde as LugarFinde)}</dd></div>
+              )}
               <div className={fila}><dt className="text-suave">Dirección</dt><dd className="text-right">{p.direccion}, {p.localidad ?? "San Francisco"}{!p.es_en_san_francisco && <span className="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">fuera de SF</span>}</dd></div>
               {p.ubicacion_volquete && <div className={fila}><dt className="text-suave">Volquete</dt><dd className="text-right font-semibold">{p.ubicacion_volquete === "calle" ? "En la calle" : "Adentro del terreno"}</dd></div>}
               {p.indicaciones && <div className={fila}><dt className="text-suave">Indicaciones</dt><dd className="text-right">{p.indicaciones}</dd></div>}
