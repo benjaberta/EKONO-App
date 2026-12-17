@@ -6,6 +6,7 @@ import { camionDelDia, exigirChofer } from "@/lib/chofer";
 import { fechaCorta } from "@/lib/panel";
 import Paradas, { type ParadaChofer } from "./Paradas";
 import RefrescarSolo from "./RefrescarSolo";
+import { urlBase } from "@/lib/url";
 import { salirChofer } from "./actions";
 
 export default function ChoferPage({ searchParams }: PageProps<"/chofer">) {
@@ -15,6 +16,12 @@ export default function ChoferPage({ searchParams }: PageProps<"/chofer">) {
     </Suspense>
   );
 }
+
+/** La relación con la orden llega como objeto o lista según cómo la infiera Supabase. */
+const numeroDe = (o: unknown): number | null => {
+  const x = Array.isArray(o) ? o[0] : o;
+  return x && typeof x === "object" && "numero" in x ? Number((x as { numero: number }).numero) : null;
+};
 
 const sumarDia = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -32,7 +39,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
   const { data } = camion
     ? await supabaseAdmin()
         .from("pedidos")
-        .select("id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad)")
+        .select("id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero)")
         .eq("camion_id", camion.id)
         .eq("ruta_fecha", fecha)
         .order("ruta_orden")
@@ -57,6 +64,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
     items: (f.pedido_items ?? []).map((i: { servicio: string; descripcion: string | null; cantidad: number }) => ({ servicio: i.servicio, descripcion: i.descripcion ?? "", cantidad: i.cantidad })),
     cobrado: f.cobrado_monto == null ? null : Number(f.cobrado_monto),
     problema: f.problema,
+    orden: numeroDe(f.ordenes_entrega),
   }));
 
   const pestaña = (activo: boolean, href: string, texto: string) => (
@@ -88,7 +96,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
           {manana ? "Todavía no te asignaron camión para mañana." : "Hoy no tenés camión asignado. Consultá con la oficina."}
         </p>
       ) : (
-        <Paradas paradas={paradas} soloVer={manana} fecha={fecha} />
+        <Paradas paradas={paradas} soloVer={manana} fecha={fecha} base={urlBase()} />
       )}
     </div>
   );

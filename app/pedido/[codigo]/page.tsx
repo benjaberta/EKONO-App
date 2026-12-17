@@ -13,6 +13,7 @@ import PedirRecambio from "./PedirRecambio";
 import SubirComprobante from "./SubirComprobante";
 import PropuestaFecha from "./PropuestaFecha";
 import { textoPropuesta } from "@/lib/propuesta";
+import { numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
 
 export const metadata: Metadata = {
   title: "Tu pedido · EKONO",
@@ -55,7 +56,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en)")
+    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -70,6 +71,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         : propuesta && p.propuesta_respuesta === "otra"
           ? { titulo: "Pediste otra fecha", texto: "EKONO te escribe por WhatsApp para coordinar el día.", paso: 1 }
           : (ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion);
+  const orden = (Array.isArray(p.ordenes_entrega) ? p.ordenes_entrega[0] : p.ordenes_entrega) as { numero: number } | null | undefined;
   const esperaPago = p.estado === "aprobado_pago_anticipado" && p.forma_pago === "transferencia";
   const total = p.total_estimado == null ? null : Number(p.total_estimado);
   const datosTransferencia = process.env.EKONO_TRANSFERENCIA?.trim();
@@ -108,6 +110,11 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
       <section className="rounded-r-xl border-l-4 border-verde bg-aviso p-4">
         <p className="text-lg font-bold">{estado.titulo}</p>
         <p className="mt-1 text-[0.95rem] text-texto/80">{estado.texto}</p>
+        {orden && (
+          <Link href={rutaOrden(p.codigo_publico)} className="mt-2 inline-block font-semibold text-verde underline">
+            Ver la {tituloOrden(p.tipo).toLowerCase()} Nº {numeroOrden(orden.numero)}
+          </Link>
+        )}
         {estado.paso > 0 && (
           <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Avance del pedido">
             {pasos.map((nombre, i) => (

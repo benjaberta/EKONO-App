@@ -6,8 +6,10 @@ import { NOMBRE_ITEM, NOMBRE_HORARIO, pesos, waCliente } from "@/lib/panel";
 import { ACCION, mapaParada, type Parada } from "@/lib/rutas";
 import { marcarHecha, reportarProblema } from "./actions";
 import { useEntregasNuevas } from "./nuevas";
+import FirmaOrden from "./FirmaOrden";
+import { mensajeOrden, numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
 
-export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null };
+export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null; orden: number | null };
 
 const COLOR: Record<string, string> = {
   nuevo: "bg-emerald-100 text-emerald-900",
@@ -17,7 +19,7 @@ const COLOR: Record<string, string> = {
 const hecha = (p: Parada) => p.estado === "entregado" || p.estado === "retirado";
 const MOTIVOS = ["No había nadie", "El acceso estaba cerrado", "No había lugar", "El cliente lo canceló"];
 
-export default function Paradas({ paradas, soloVer, fecha }: { paradas: ParadaChofer[]; soloVer: boolean; fecha: string }) {
+export default function Paradas({ paradas, soloVer, fecha, base }: { paradas: ParadaChofer[]; soloVer: boolean; fecha: string; base: string }) {
   const hechas = paradas.filter(hecha).length;
   const { nuevas, marcarVistas } = useEntregasNuevas(paradas.map((p) => p.id), fecha, !soloVer);
   if (!paradas.length)
@@ -47,23 +49,29 @@ export default function Paradas({ paradas, soloVer, fecha }: { paradas: ParadaCh
       )}
       <ol className="space-y-3">
         {paradas.map((p, i) => (
-          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} nueva={nuevas.includes(p.id)} />
+          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} nueva={nuevas.includes(p.id)} base={base} />
         ))}
       </ol>
     </div>
   );
 }
 
-function Tarjeta({ p, n, soloVer, nueva }: { p: ParadaChofer; n: number; soloVer: boolean; nueva: boolean }) {
+function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; soloVer: boolean; nueva: boolean; base: string }) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
-  const [paso, setPaso] = useState<"" | "cobro" | "problema">("");
+  const [paso, setPaso] = useState<"" | "cobro" | "firma" | "problema">("");
+  // Lo cobrado se elige antes de firmar la orden.
+  const [cobrado, setCobrado] = useState<number | null>(null);
   const [monto, setMonto] = useState(p.total != null ? String(p.total) : "");
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState("");
   const listo = hecha(p);
   const efectivo = p.formaPago === "efectivo";
-  const verbo = p.tipo === "retiro" ? "Retirado" : "Entregado";
+  const esRetiro = p.tipo === "retiro";
+  const verbo = esRetiro ? "Retirado" : "Entregado";
+  const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
+  // WhatsApp al cliente con la orden (se arma antes: el enlace no depende del número).
+  const waOrden = `https://wa.me/${waCliente(p.whatsapp)}?text=${encodeURIComponent(mensajeOrden(base, p.codigo, que, p.direccion))}`;
 
   const correr = (f: () => Promise<{ ok: boolean; error?: string }>) =>
     empezar(async () => {
@@ -74,7 +82,6 @@ function Tarjeta({ p, n, soloVer, nueva }: { p: ParadaChofer; n: number; soloVer
       router.refresh();
     });
 
-  const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
   const boton = "flex-1 whitespace-nowrap rounded-xl border border-borde bg-white px-2 py-3 text-center text-sm font-bold";
 
   return (
@@ -95,9 +102,23 @@ function Tarjeta({ p, n, soloVer, nueva }: { p: ParadaChofer; n: number; soloVer
             {p.horario !== "todo" && NOMBRE_HORARIO[p.horario] ? ` · ${NOMBRE_HORARIO[p.horario].toLowerCase()}` : ""}
           </p>
           {listo ? (
-            <p className="mt-2 rounded-lg bg-[#f5f8f5] px-3 py-2 text-sm font-bold text-suave">
-              {efectivo ? (p.cobrado != null ? `Cobraste ${pesos(p.cobrado)}` : "No cobraste") : `${verbo} ✓`}
-            </p>
+            <div className="mt-2 space-y-1 rounded-lg bg-[#f5f8f5] px-3 py-2 text-sm font-bold text-suave">
+              <p>{efectivo ? (p.cobrado != null ? `Cobraste ${pesos(p.cobrado)}` : "No cobraste") : `${verbo} ✓`}</p>
+              {p.orden != null && (
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>{tituloOrden(p.tipo)} Nº {numeroOrden(p.orden)}</span>
+                  <a href={rutaOrden(p.codigo)} target="_blank" rel="noreferrer" className="text-verde underline">Ver</a>
+                  <a
+                    href={waOrden}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-verde underline"
+                  >
+                    Volver a mandar
+                  </a>
+                </p>
+              )}
+            </div>
           ) : efectivo ? (
             <div className="mt-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-amber-950">
               <p className="text-xs font-extrabold uppercase tracking-widest">💵 Cobrar al entregar</p>
@@ -127,7 +148,7 @@ function Tarjeta({ p, n, soloVer, nueva }: { p: ParadaChofer; n: number; soloVer
               <button
                 type="button"
                 disabled={pendiente}
-                onClick={() => (efectivo ? setPaso("cobro") : correr(() => marcarHecha(p.id, null)))}
+                onClick={() => (efectivo ? setPaso("cobro") : esRetiro ? correr(() => marcarHecha(p.id, null, null)) : setPaso("firma"))}
                 className="flex-[2] rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50"
               >
                 ✓ {verbo}
@@ -151,14 +172,25 @@ function Tarjeta({ p, n, soloVer, nueva }: { p: ParadaChofer; n: number; soloVer
                   aria-label="Monto cobrado"
                 />
               </div>
-              <button type="button" disabled={pendiente || !monto} onClick={() => correr(() => marcarHecha(p.id, Number(monto)))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
+              <button type="button" disabled={pendiente || !monto} onClick={() => (esRetiro ? correr(() => marcarHecha(p.id, Number(monto), null)) : (setCobrado(Number(monto)), setPaso("firma")))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
                 Cobré {monto ? pesos(Number(monto)) : ""} · {verbo}
               </button>
               <div className="flex justify-between text-sm font-semibold">
-                <button type="button" disabled={pendiente} onClick={() => correr(() => marcarHecha(p.id, null))} className="text-suave">{verbo}, pero no cobré</button>
+                <button type="button" disabled={pendiente} onClick={() => (esRetiro ? correr(() => marcarHecha(p.id, null, null)) : (setCobrado(null), setPaso("firma")))} className="text-suave">{verbo}, pero no cobré</button>
                 <button type="button" onClick={() => setPaso("")} className="text-suave">Volver</button>
               </div>
             </div>
+          )}
+
+          {paso === "firma" && (
+            <FirmaOrden
+              p={p}
+              verbo={verbo}
+              pendiente={pendiente}
+              whatsapp={waOrden}
+              onConfirmar={(orden) => correr(() => marcarHecha(p.id, efectivo ? cobrado : null, orden))}
+              onVolver={() => setPaso(efectivo ? "cobro" : "")}
+            />
           )}
 
           {paso === "problema" && (
