@@ -7,6 +7,7 @@ import { agruparPorDia, cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, 
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
 import ActualizarSolo from "./ActualizarSolo";
+import { estadoObradores } from "@/lib/inventario";
 
 export default function PanelPage({ searchParams }: PageProps<"/panel">) {
   return (
@@ -69,7 +70,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         // Dentro del día: entregados, los que llevan más tiempo en obra primero; el resto, lo último que entró arriba.
         .order(filtro === "entregado" ? "entregado_en" : "creado_en", { ascending: filtro === "entregado", nullsFirst: true })
         .limit(limite);
-  const [{ data, error }, conteos, { count: nuevos }] = await Promise.all([
+  const [{ data, error }, conteos, { count: nuevos }, obradores] = await Promise.all([
     consulta,
     Promise.all(
       ESTADOS.map(async (e) => {
@@ -78,6 +79,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
       }),
     ),
     db.from("pedidos").select("id", { count: "exact", head: true }).is("visto_en", null),
+    estadoObradores(),
   ]);
   const cuenta = Object.fromEntries(conteos);
   const pedidos = (data ?? []) as Fila[];
@@ -128,6 +130,17 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
           📅 Por día
         </Link>
       </nav>
+
+      <Link
+        href="/panel/obradores"
+        className={`mt-3 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-sm ${obradores.libres <= 0 ? "border-red-200 bg-red-50" : "border-borde bg-white hover:border-verde/50"}`}
+      >
+        <span className="font-semibold">Obradores</span>
+        <span>
+          <strong className={`font-display text-lg ${obradores.libres <= 0 ? "text-red-700" : "text-verde"}`}>{obradores.libres}</strong>{" "}
+          <span className="text-suave">{obradores.libres === 1 ? "libre" : "libres"} · {obradores.previos + obradores.enObraApp} en obra ›</span>
+        </span>
+      </Link>
 
       {!!nuevos && (dia || filtro !== "pendiente_de_aprobacion") && (
         <Link href="/panel?estado=pendiente_de_aprobacion" className="mt-3 block rounded-xl bg-verde px-4 py-3 font-semibold text-white">
