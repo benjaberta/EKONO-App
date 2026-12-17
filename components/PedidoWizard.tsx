@@ -314,8 +314,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               />
               <Cantidad etiqueta="Cantidad de volquetes de tierra" valor={p.tierraCantidad} onChange={(n) => set("tierraCantidad", n)} error={errores.tierraCantidad} />
               <Aviso>
-                Cada volquete trae {M3_POR_VOLQUETE} m³ de tierra y se descarga en el lugar. Con {p.tierraCantidad} {p.tierraCantidad === 1 ? "volquete" : "volquetes"} son{" "}
-                <strong>{p.tierraCantidad * M3_POR_VOLQUETE} m³</strong>.
+                Cada volquete trae aprox. {M3_POR_VOLQUETE} m³ de tierra.
               </Aviso>
               <Aviso>
                 <strong>Precio a consultar.</strong> Depende de la disponibilidad: completá los datos y EKONO te confirma el precio por WhatsApp.

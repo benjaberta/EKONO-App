@@ -85,7 +85,7 @@ export const SERVICIOS: { id: Servicio; titulo: string; desc: string }[] = [
   { id: "volquete", titulo: "Volquete", desc: "Para retirar basura, poda, escombro y otros residuos." },
   { id: "obrador", titulo: "Obrador", desc: "Espacio cerrado para guardar materiales y equipos. Alquiler mensual." },
   { id: "bano", titulo: "Baño químico", desc: "Para tu obra o evento. Alquiler mensual." },
-  { id: "tierra", titulo: "Tierra", desc: `Tierra negra, colorada o mezcla. Cada volquete trae ${M3_POR_VOLQUETE} m³.` },
+  { id: "tierra", titulo: "Tierra", desc: `Tierra negra, colorada o mezcla. Cada volquete trae aprox. ${M3_POR_VOLQUETE} m³.` },
   { id: "movimiento", titulo: "Movimiento de suelo", desc: "Nivelación, excavación, limpieza o relleno. Dejás tus datos y te llamamos para coordinar." },
 ];
 
