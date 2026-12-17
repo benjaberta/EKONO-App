@@ -6,8 +6,8 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
  * Precios que se muestran al cliente particular antes de pedir. Obrador y baño son por mes
  * y sin IVA (se muestran "+ IVA"). La tierra no tiene precio publicado: depende de la demanda.
  */
-export type PreciosPublicos = { volquete: number | null; obrador: number | null; bano: number | null };
-const ITEMS = ["volquete", "obrador", "bano"] as const;
+export type PreciosPublicos = { volquete: number | null; obrador: number | null; bano: number | null; combo: number | null };
+const ITEMS = ["volquete", "obrador", "bano", "combo_obrador_bano"] as const;
 
 /**
  * Tarifa general para particulares (tabla `tarifas`, sin empresa), la misma que el panel
@@ -31,5 +31,5 @@ export async function preciosPublicos(): Promise<PreciosPublicos> {
     const n = Number(data?.find((t) => t.item === item)?.precio_unitario);
     return Number.isFinite(n) && n > 0 ? n : null;
   };
-  return { volquete: precio("volquete"), obrador: precio("obrador"), bano: precio("bano") };
+  return { volquete: precio("volquete"), obrador: precio("obrador"), bano: precio("bano"), combo: precio("combo_obrador_bano") };
 }

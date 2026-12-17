@@ -8,6 +8,7 @@ import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import type { PreciosPublicos } from "@/lib/tarifas";
 import { pesos } from "@/lib/panel";
+import { ahorroCombo, TITULO_COMBO } from "@/lib/combo";
 import { Campo, fechaLarga, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
@@ -259,6 +260,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             onAlternar={alternar}
             error={errores.servicio}
           />
+          <InvitacionCombo precios={precios} obrador={tiene("obrador")} bano={tiene("bano")} onSumar={alternar} />
         </Seccion>
       )}
 
@@ -848,6 +850,18 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
     }
     return { titulo, valor: pesos(v) };
   });
+  const combo = particular && p.servicios.includes("obrador") && p.servicios.includes("bano") && precios
+    ? ahorroCombo(precios, p.obradorMeses, p.banosMeses)
+    : null;
+  if (combo && combo.meses > 0)
+    lineas.push({ titulo: "Combo obrador + baño", valor: `− ${pesos(combo.total)}`, detalle: `${mes(combo.meses)} × ${pesos(combo.porMes)} de descuento` });
+  // Total cuando el pedido es solo obrador y/o baño (los dos con precio por mes + IVA).
+  const soloMensuales = particular && p.servicios.every((s) => s === "obrador" || s === "bano");
+  const total = soloMensuales && precios
+    ? (p.servicios.includes("obrador") && precios.obrador ? precios.obrador * p.obradorMeses : 0) +
+      (p.servicios.includes("bano") && precios.bano ? precios.bano * p.banosCantidad * p.banosMeses : 0) -
+      (combo?.total ?? 0)
+    : 0;
   const notas = [
     particular && p.servicios.includes("tierra") && "La tierra depende de la disponibilidad: EKONO te confirma el precio por WhatsApp.",
     particular && p.servicios.includes("movimiento") && "El movimiento de suelo se presupuesta después de charlarlo.",
@@ -864,6 +878,12 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
           {"detalle" in l && l.detalle && <p className="text-right text-xs text-texto/60">{l.detalle}</p>}
         </div>
       ))}
+      {total > 0 && (
+        <div className="flex items-center justify-between gap-3 border-t border-verde/20 pt-1">
+          <span className="font-bold">Total</span>
+          <span className="text-right font-display text-lg font-extrabold text-verde">{pesos(total)} + IVA</span>
+        </div>
+      )}
       {fuera && (
         <div className="flex items-center justify-between gap-3">
           <span className="font-bold">Traslado a {p.localidad.trim() || "tu localidad"}</span>
@@ -871,6 +891,41 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
         </div>
       )}
       {notas.length > 0 && <p className="pt-1 text-sm text-texto/70">{notas.join(" ")}</p>}
+    </div>
+  );
+}
+
+/**
+ * Invitación al combo obrador + baño químico en el primer paso: quien pide uno suele necesitar
+ * el otro. Con uno solo elegido, ofrece sumar el otro con el precio del combo.
+ */
+function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: PreciosPublicos; obrador: boolean; bano: boolean; onSumar: (s: Servicio) => void }) {
+  if (!precios?.obrador || !precios.bano || !precios.combo) return null;
+  const sueltos = precios.obrador + precios.bano;
+  if (precios.combo >= sueltos) return null;
+  if (obrador && bano)
+    return (
+      <div role="status" className="mt-4 rounded-xl border-2 border-verde bg-sel px-4 py-3">
+        <p className="font-bold text-verde">✓ {TITULO_COMBO}</p>
+        <p className="text-[0.95rem]">
+          Particulares: <strong>{pesos(precios.combo)} por mes + IVA</strong> los dos juntos. Ahorrás {pesos(sueltos - precios.combo)} por mes.
+        </p>
+      </div>
+    );
+  const falta: Servicio | null = obrador ? "bano" : bano ? "obrador" : null;
+  return (
+    <div className={`mt-4 rounded-xl px-4 py-3 ${falta ? "border-2 border-amber-400 bg-amber-50" : "bg-aviso"}`}>
+      <p className="font-bold">
+        {falta === "bano" ? "¿Le sumás un baño químico?" : falta === "obrador" ? "¿Le sumás un obrador?" : `💡 ${TITULO_COMBO}`}
+      </p>
+      <p className="text-[0.95rem]">
+        Obrador + baño químico juntos: <strong>{pesos(precios.combo)} por mes + IVA</strong> en vez de {pesos(sueltos)}.
+      </p>
+      {falta && (
+        <button type="button" onClick={() => onSumar(falta)} className="mt-2 rounded-lg bg-verde px-4 py-2 text-sm font-bold text-white">
+          + Sumar {falta === "bano" ? "baño químico" : "obrador"}
+        </button>
+      )}
     </div>
   );
 }
