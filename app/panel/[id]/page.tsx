@@ -10,6 +10,7 @@ import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
 import MarcarVisto from "../MarcarVisto";
+import { estadoObradores } from "@/lib/inventario";
 
 export default function PedidoPage({ params }: PageProps<"/panel/[id]">) {
   return (
@@ -223,6 +224,9 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
               </ol>
             </section>
           )}
+          {items.some((i) => i.servicio === "obrador") && ["pendiente_de_aprobacion", "aprobado_pago_anticipado", "entrega_confirmada"].includes(p.estado) && (
+            <DisponiblesObrador />
+          )}
         </div>
 
         <AccionesPedido
@@ -248,5 +252,18 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
         />
       </div>
     </>
+  );
+}
+
+/** Antes de aprobar o entregar un obrador: cuántos quedan libres. */
+async function DisponiblesObrador() {
+  const o = await estadoObradores();
+  const sin = o.libres <= 0;
+  return (
+    <Link href="/panel/obradores" className={`block rounded-2xl px-4 py-3 text-sm ${sin ? "bg-red-50 text-red-900" : "bg-sel"}`}>
+      <strong>{sin ? "No quedan obradores libres." : `Quedan ${o.libres} ${o.libres === 1 ? "obrador libre" : "obradores libres"}.`}</strong>
+      {o.porEntregar > 0 && ` Hay ${o.porEntregar} aprobado${o.porEntregar === 1 ? "" : "s"} sin entregar (este incluido, si ya está aprobado).`}{" "}
+      <span className="font-semibold text-verde">Ver obradores ›</span>
+    </Link>
   );
 }
