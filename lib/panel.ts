@@ -67,3 +67,41 @@ export function waCliente(n: string) {
   if (d.length === 12 && d.slice(4, 6) === "15") d = d.slice(0, 4) + d.slice(6); // saca el 15
   return "549" + d;
 }
+
+/* ---------- Agrupar por día ---------- */
+
+const ZONA = "America/Argentina/Cordoba";
+
+/** Fecha de hoy en Argentina, "AAAA-MM-DD" (el servidor puede estar en otra zona horaria). */
+export const hoyAR = () => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
+
+export const esDia = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
+
+/** Suma (o resta) días a una fecha "AAAA-MM-DD". */
+export function sumarDias(iso: string, n: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const f = new Date(Date.UTC(y, m - 1, d + n));
+  return f.toISOString().slice(0, 10);
+}
+
+const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+
+/** "Hoy", "Ayer", "Mañana" o "Lunes 14/12" (con el año si no es el actual). */
+export function tituloDia(iso: string, hoy: string) {
+  if (iso === hoy) return "Hoy";
+  if (iso === sumarDias(hoy, -1)) return "Ayer";
+  if (iso === sumarDias(hoy, 1)) return "Mañana";
+  const [y, m, d] = iso.split("-").map(Number);
+  const dia = DIAS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${dia} ${d}/${m}${iso.slice(0, 4) !== hoy.slice(0, 4) ? `/${y}` : ""}`;
+}
+
+/** Agrupa una lista ya ordenada en bloques por día, respetando el orden de aparición dentro de cada día. */
+export function agruparPorDia<T>(items: T[], dia: (x: T) => string, ascendente: boolean) {
+  const grupos = new Map<string, T[]>();
+  for (const x of items) {
+    const k = dia(x);
+    grupos.set(k, [...(grupos.get(k) ?? []), x]);
+  }
+  return [...grupos.entries()].sort(([a], [b]) => (ascendente ? a.localeCompare(b) : b.localeCompare(a)));
+}
