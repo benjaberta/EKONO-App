@@ -17,6 +17,7 @@ export type ItemPanel = {
   subtotal: number | null;
   creado_en: string;
   sugerido?: number | null;
+  nota?: string;
 };
 
 type PedidoPanel = {
@@ -136,7 +137,7 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
                 />
               </label>
               {i.sugerido != null && i.precio_unitario == null && (
-                <p className="mt-1 text-xs text-suave">Sugerido según tarifa vigente.</p>
+                <p className="mt-1 text-xs text-suave">{i.nota ?? "Sugerido según tarifa vigente."}</p>
               )}
             </li>
           ))}

@@ -58,6 +58,19 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
     .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
     .map((i) => ({ ...i, sugerido: sugerido(i.servicio) }));
 
+  // Combo obrador + baño (1 y 1): el baño se sugiere al precio del combo menos el obrador,
+  // mientras no dure más meses que el obrador.
+  const precioCombo = sugerido("combo_obrador_bano");
+  const obradorItem = items.find((i) => i.servicio === "obrador");
+  const banoItem = items.find((i) => i.servicio === "bano");
+  if (precioCombo && obradorItem?.sugerido && banoItem?.sugerido && banoItem.cantidad === 1 && (banoItem.meses ?? 1) <= (obradorItem.meses ?? 1)) {
+    const conCombo = precioCombo - obradorItem.sugerido;
+    if (conCombo > 0 && conCombo < banoItem.sugerido) {
+      banoItem.sugerido = conCombo;
+      banoItem.nota = `Con el combo obrador + baño (${pesos(precioCombo)} por mes).`;
+    }
+  }
+
   const historial = [...(p.cambios_estado_pedido as { estado_anterior: string | null; estado_nuevo: string; motivo: string | null; creado_en: string }[])]
     .sort((a, b) => b.creado_en.localeCompare(a.creado_en));
 
