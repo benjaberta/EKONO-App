@@ -279,7 +279,7 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
         <section className={seccion}>
           <h2 className={titulo}>Pago y estado</h2>
           <Opciones nombre="Forma de pago" compacto valor={p.pago}
-            opciones={PAGOS.filter((x) => !x.soloEmpresa || p.tipoCliente === "empresa").map(({ id, titulo }) => ({ id, titulo }))}
+            opciones={PAGOS.filter((x) => x.id !== "cuenta_corriente" || p.tipoCliente === "empresa").map(({ id, titulo }) => ({ id, titulo }))}
             onChange={(v) => set("pago", v)} error={errores.pago} />
           <div>
             <p className="mb-2 font-semibold">Guardar como</p>

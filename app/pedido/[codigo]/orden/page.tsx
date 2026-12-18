@@ -8,7 +8,7 @@ import { EMPRESA } from "@/lib/empresa";
 import { NOMBRE_ITEM } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
 import { numeroOrden, tituloOrden } from "@/lib/orden";
-import Imprimir from "./Imprimir";
+import Imprimir from "@/components/Imprimir";
 
 export const metadata: Metadata = {
   title: "Orden de entrega · EKONO",
