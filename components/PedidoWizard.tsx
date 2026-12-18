@@ -496,7 +496,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             ]}
             onChange={(v) => {
               set("tipoCliente", v);
-              if (v === "particular" && p.pago === "cuenta_corriente") set("pago", "efectivo");
+              if (v === "particular") set("pago", "efectivo");
             }}
           />
           {p.tipoCliente === "empresa" && (
@@ -511,14 +511,16 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               </Campo>
             </div>
           )}
-          <h2 className="pt-2 text-sm font-semibold">Forma de pago</h2>
-          <Opciones
-            nombre="pago"
-            valor={p.pago}
-            opciones={PAGOS.filter((x) => !x.soloEmpresa || p.tipoCliente === "empresa")}
-            onChange={(v) => set("pago", v)}
-            error={errores.pago}
-          />
+          {p.tipoCliente === "empresa" ? (
+            <>
+              <h2 className="pt-2 text-sm font-semibold">Forma de pago</h2>
+              <Opciones nombre="pago" valor={p.pago} opciones={PAGOS} onChange={(v) => set("pago", v)} error={errores.pago} />
+            </>
+          ) : (
+            <Aviso>
+              <strong>Pagás en efectivo al recibir el servicio.</strong> Si necesitás otra forma de pago, lo coordinamos por WhatsApp.
+            </Aviso>
+          )}
         </Seccion>
       )}
 

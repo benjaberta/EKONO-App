@@ -149,7 +149,7 @@ export const lugarFindeAvisar = (l: LugarFinde | null) => (l && l !== "no_finde"
 
 export const PAGOS: { id: Pago; titulo: string; desc: string; soloEmpresa?: boolean }[] = [
   { id: "efectivo", titulo: "Efectivo", desc: "Al recibir el servicio." },
-  { id: "transferencia", titulo: "Transferencia", desc: "EKONO te envía los datos." },
+  { id: "transferencia", titulo: "Transferencia", desc: "EKONO te envía los datos.", soloEmpresa: true },
   { id: "cuenta_corriente", titulo: "Cuenta corriente", desc: "Para empresas habilitadas.", soloEmpresa: true },
 ];
 

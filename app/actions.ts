@@ -18,6 +18,8 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
 
   // Desde la app se pide de a un volquete (varios se cargan desde el panel).
   const p: Pedido = { ...entrada, volquetesCantidad: 1 };
+  // Particulares: se paga en efectivo al recibir (otra forma se coordina por WhatsApp).
+  if (p.tipoCliente !== "empresa") p.pago = "efectivo";
   // Validación en el servidor: nunca confiar solo en el navegador.
   for (const paso of PASOS) {
     if (paso === "detalle" && !necesitaDetalle(p.servicios)) continue;
