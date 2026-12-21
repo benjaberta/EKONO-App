@@ -19,6 +19,7 @@ export type Pedido = {
   tierraCantidad: number; // tierra: cantidad de volquetes
   banosCantidad: number; // baño químico
   banosMeses: number; // baño químico: meses de alquiler
+  obradorCantidad: number; // obrador: cuántos
   obradorMeses: number; // obrador: meses de alquiler
   esEvento: boolean; // baño químico
   // Movimiento de suelo: pocos datos, el resto se coordina por teléfono.
@@ -53,6 +54,7 @@ export const pedidoVacio: Pedido = {
   tierraCantidad: 1,
   banosCantidad: 1,
   banosMeses: 1,
+  obradorCantidad: 1,
   obradorMeses: 1,
   esEvento: false,
   sueloTrabajo: null,
@@ -187,7 +189,7 @@ export function detalleServicio(s: Servicio, p: Pedido): string {
     case "volquete":
       return [p.carga && `Carga: ${textoCarga(p)}`, p.ubicacionVolquete && nombreUbicacion(p.ubicacionVolquete).toLowerCase()].filter(Boolean).join(" · ");
     case "obrador":
-      return `Alquiler por ${plural(p.obradorMeses, "mes", "meses")}`;
+      return `${p.obradorCantidad > 1 ? `${plural(p.obradorCantidad, "obrador", "obradores")} · ` : ""}Alquiler por ${plural(p.obradorMeses, "mes", "meses")}`;
     case "bano":
       return `${plural(p.banosCantidad, "baño", "baños")} · ${p.esEvento ? "para evento" : "para obra"} · ${plural(p.banosMeses, "mes", "meses")}`;
     case "movimiento":
@@ -233,6 +235,7 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
       if (p.sueloM2 != null && (!Number.isInteger(p.sueloM2) || p.sueloM2 < 1 || p.sueloM2 > MAX_M2))
         e.sueloM2 = "Indicá los m² como un número entero, o dejalo vacío.";
     }
+    if (tiene("obrador") && fueraDeRango(p.obradorCantidad)) e.obradorCantidad = "Indicá una cantidad entre 1 y 50.";
     if (tiene("obrador") && mesesInvalidos(p.obradorMeses)) e.obradorMeses = `Indicá entre 1 y ${MAX_MESES} meses.`;
   }
   if (paso === "direccion") {

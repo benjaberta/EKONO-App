@@ -397,6 +397,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           )}
           {tiene("obrador") && (
             <Bloque titulo="Obrador" mostrar={p.servicios.length > 1}>
+              <Cantidad etiqueta="Cantidad de obradores" valor={p.obradorCantidad} onChange={(n) => set("obradorCantidad", n)} error={errores.obradorCantidad} />
               <Cantidad etiqueta="¿Por cuántos meses?" valor={p.obradorMeses} max={MAX_MESES} unidad={(n) => (n === 1 ? "mes" : "meses")}
                 onChange={(n) => set("obradorMeses", n)} error={errores.obradorMeses} />
               <Aviso>El alquiler es mensual.</Aviso>
@@ -907,7 +908,10 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
     if (!particular) return { titulo, valor: "Tarifa de tu empresa" };
     if (s === "tierra" || s === "movimiento") return { titulo, valor: "Te lo confirmamos" };
     if (v == null) return { titulo, valor: "Lo confirma EKONO" };
-    if (s === "obrador") return { titulo, valor: pesos(v * p.obradorMeses), detalle: `${mes(p.obradorMeses)} × ${pesos(v)}` };
+    if (s === "obrador") {
+      const n = p.obradorCantidad;
+      return { titulo, valor: pesos(v * n * p.obradorMeses), detalle: `${n === 1 ? "" : `${n} obradores × `}${mes(p.obradorMeses)} × ${pesos(v)}` };
+    }
     if (s === "bano") {
       const n = p.banosCantidad;
       return { titulo, valor: pesos(v * n * p.banosMeses), detalle: `${n === 1 ? "1 baño" : `${n} baños`} × ${mes(p.banosMeses)} × ${pesos(v)}` };
@@ -915,7 +919,7 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
     return { titulo, valor: pesos(v) };
   });
   const combo = particular && p.servicios.includes("obrador") && p.servicios.includes("bano") && precios
-    ? ahorroCombo(precios, p.obradorMeses, p.banosMeses)
+    ? ahorroCombo(precios, p.obradorMeses, p.banosMeses, Math.min(p.obradorCantidad, p.banosCantidad))
     : null;
   if (combo && combo.meses > 0)
     lineas.push({ titulo: "Combo obrador + baño", valor: `− ${pesos(combo.total)}`, detalle: `${mes(combo.meses)} × ${pesos(combo.porMes)} de descuento` });
@@ -923,7 +927,7 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
   const conPrecio = particular && p.servicios.every((s) => s === "volquete" || s === "obrador" || s === "bano");
   const total = conPrecio && precios
     ? (p.servicios.includes("volquete") && precios.volquete ? precios.volquete : 0) +
-      (p.servicios.includes("obrador") && precios.obrador ? precios.obrador * p.obradorMeses : 0) +
+      (p.servicios.includes("obrador") && precios.obrador ? precios.obrador * p.obradorCantidad * p.obradorMeses : 0) +
       (p.servicios.includes("bano") && precios.bano ? precios.bano * p.banosCantidad * p.banosMeses : 0) -
       (combo?.total ?? 0)
     : 0;
