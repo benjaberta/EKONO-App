@@ -74,7 +74,7 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
 
   const elegidos = serviciosOrdenados(p.servicios);
   const cantidad = (s: Servicio) =>
-    s === "volquete" ? p.volquetesCantidad : s === "bano" ? p.banosCantidad * p.banosMeses : s === "obrador" ? p.obradorMeses : s === "tierra" ? p.tierraCantidad : 1;
+    s === "volquete" ? p.volquetesCantidad : s === "bano" ? p.banosCantidad * p.banosMeses : s === "obrador" ? p.obradorCantidad * p.obradorMeses : s === "tierra" ? p.tierraCantidad : 1;
   const total = elegidos.length && elegidos.every((s) => numero(precios[s]) != null)
     ? elegidos.reduce((n, s) => n + (numero(precios[s]) ?? 0) * cantidad(s), 0)
     : null;
@@ -235,7 +235,10 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
           {tiene("obrador") && (
             <div className="space-y-3 border-t border-borde pt-4">
               <p className="font-bold">Obrador</p>
-              {num("obradorMeses", "Meses", p.obradorMeses, (n) => set("obradorMeses", n))}
+              <div className="grid grid-cols-2 gap-3">
+                {num("obradorCantidad", "Cantidad", p.obradorCantidad, (n) => set("obradorCantidad", n))}
+                {num("obradorMeses", "Meses", p.obradorMeses, (n) => set("obradorMeses", n))}
+              </div>
               {precio("obrador")}
             </div>
           )}

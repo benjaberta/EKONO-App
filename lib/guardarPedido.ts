@@ -16,7 +16,7 @@ export function armarItems(p: Pedido): Item[] {
       case "volquete":
         return { servicio: "volquete", descripcion: `Volquete — ${p.carga === "otro" ? `Otro: ${p.cargaOtro.trim().slice(0, 200)}` : nombreCarga(p.carga)}`, cantidad: p.volquetesCantidad, meses: null, es_evento: false };
       case "obrador":
-        return { servicio: "obrador", descripcion: `Obrador — ${meses(p.obradorMeses)}`, cantidad: 1, meses: p.obradorMeses, es_evento: false };
+        return { servicio: "obrador", descripcion: `Obrador — ${meses(p.obradorMeses)}`, cantidad: p.obradorCantidad, meses: p.obradorMeses, es_evento: false };
       case "bano":
         return {
           servicio: "bano",
