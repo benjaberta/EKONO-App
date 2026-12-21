@@ -7,7 +7,7 @@ import Logo from "@/components/Logo";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import type { PreciosPublicos } from "@/lib/tarifas";
-import { pesos } from "@/lib/panel";
+import { pesos, sumarDias } from "@/lib/panel";
 import { ahorroCombo, TITULO_COMBO } from "@/lib/combo";
 import { Campo, fechaLarga, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
 import {
@@ -60,8 +60,33 @@ function leerRecordados(): Recordados | null {
   }
 }
 
+// El último pedido completo (sin la fecha), para "Repetir tu último pedido".
+const CLAVE_ULTIMO = "ekono:ultimo";
+const SIN_REPETIR = new Set<keyof Pedido>(["fecha", "loAntesPosible", "lugarFinde"]);
+const IDS_SERVICIO = new Set<string>(SERVICIOS.map((x) => x.id));
+
+function leerUltimo(): Pedido | null {
+  try {
+    const crudo = JSON.parse(localStorage.getItem(CLAVE_ULTIMO) ?? "null");
+    if (!crudo || typeof crudo !== "object") return null;
+    if (!Array.isArray(crudo.servicios) || !crudo.servicios.length || !crudo.servicios.every((x: unknown) => typeof x === "string" && IDS_SERVICIO.has(x))) return null;
+    if (typeof crudo.calle !== "string" || !crudo.calle.trim()) return null;
+    const r: Record<string, unknown> = { ...pedidoVacio };
+    for (const k of Object.keys(pedidoVacio) as (keyof Pedido)[]) {
+      if (SIN_REPETIR.has(k) || !(k in crudo)) continue;
+      const base = pedidoVacio[k], v = crudo[k];
+      // Los campos que arrancan en null aceptan null, texto o número.
+      if (base === null ? v === null || typeof v === "string" || typeof v === "number" : typeof v === typeof base) r[k] = v;
+    }
+    return r as Pedido;
+  } catch {
+    return null;
+  }
+}
+
 function guardarRecordados(p: Pedido) {
   try {
+    localStorage.setItem(CLAVE_ULTIMO, JSON.stringify(Object.fromEntries(Object.entries(p).filter(([k]) => !SIN_REPETIR.has(k as keyof Pedido)))));
     localStorage.setItem(CLAVE_DATOS, JSON.stringify(Object.fromEntries(CAMPOS_RECORDADOS.map((k) => [k, p[k]]))));
   } catch {
     // Sin almacenamiento (modo privado): no pasa nada.
@@ -77,6 +102,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [enviando, startTransition] = useTransition();
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
+  const [ultimo, setUltimo] = useState<Pedido | null>(null);
+  const [otroDia, setOtroDia] = useState(false);
   // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
   const inicio = useRef(0);
   const trampa = useRef<HTMLInputElement>(null);
@@ -85,6 +112,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   // La dirección no se completa sola (cambia de obra en obra): se ofrece con un botón.
   useEffect(() => {
     inicio.current = Date.now();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
+    setUltimo(leerUltimo());
     const r = leerRecordados();
     if (!r) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
@@ -224,6 +253,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             onClick={() => {
               const r = leerRecordados();
               setRecordados(r);
+              setUltimo(leerUltimo());
+              setOtroDia(false);
               setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
               inicio.current = Date.now();
@@ -247,6 +278,28 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
       {paso === "servicio" && (
         <Seccion titulo="¿Qué necesitás?" tituloRef={tituloRef}>
+          {ultimo && p.servicios.length === 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setP({ ...ultimo, fecha: "", loAntesPosible: false, lugarFinde: null });
+                setOtroDia(false);
+                irA("fecha");
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-verde bg-sel px-5 py-4 text-left"
+            >
+              <span>
+                <span className="block font-display text-[0.7rem] font-extrabold uppercase tracking-widest text-verde">Pedir de nuevo</span>
+                <span className="mt-0.5 block text-lg font-semibold">{nombreServicios(ultimo.servicios)}</span>
+                <span className="block text-suave">
+                  {ultimo.calle}{!ultimo.esSanFrancisco && ultimo.localidad ? `, ${ultimo.localidad}` : ""}
+                </span>
+                <span className="mt-1 block text-sm text-suave">Con los mismos datos: solo elegís el día.</span>
+              </span>
+              <span className="text-2xl text-verde" aria-hidden>›</span>
+            </button>
+          )}
+          {ultimo && p.servicios.length === 0 && <p className="text-sm font-semibold text-suave">O elegí qué necesitás:</p>}
           <Multiple
             nombre="Servicios"
             elegidos={p.servicios}
@@ -420,19 +473,30 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
       {paso === "fecha" && (
         <Seccion titulo="¿Cuándo lo necesitás?" sub="Elegí cuándo querés recibirlo. EKONO te confirmará la disponibilidad." tituloRef={tituloRef}>
-          <Opciones
-            nombre="Cuándo lo necesitás"
-            valor={p.loAntesPosible ? "ya" : "fecha"}
-            opciones={[
-              { id: "ya", titulo: "Lo antes posible", desc: "EKONO te confirma el día y horario más cercano." },
-              { id: "fecha", titulo: "Elegir una fecha" },
-            ]}
-            onChange={(v) => {
-              set("loAntesPosible", v === "ya");
-              if (v === "ya") set("fecha", "");
-            }}
-          />
-          {!p.loAntesPosible && (
+          {(() => {
+            const dias = proximosDias(hoyAR());
+            const valor = p.loAntesPosible ? "ya" : otroDia ? "otro" : dias.some((d) => d.id === p.fecha) ? p.fecha : null;
+            return (
+              <Opciones
+                nombre="Cuándo lo necesitás"
+                compacto
+                valor={valor}
+                opciones={[{ id: "ya", titulo: "Lo antes posible" }, ...dias, { id: "otro", titulo: "Otro día…" }]}
+                error={otroDia ? undefined : errores.fecha}
+                onChange={(v) => {
+                  set("loAntesPosible", v === "ya");
+                  setOtroDia(v === "otro");
+                  if (v === "ya" || v === "otro") set("fecha", "");
+                  else {
+                    set("fecha", v);
+                    // Los sábados se entrega solo por la mañana.
+                    if (diaSemana(v) === 6) set("horario", "manana");
+                  }
+                }}
+              />
+            );
+          })()}
+          {!p.loAntesPosible && otroDia && (
             <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
               <InputFecha
                 value={p.fecha}
@@ -929,4 +993,23 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
       )}
     </div>
   );
+}
+
+const DIAS_CORTOS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+/** Los próximos 4 días de entrega (sin domingos), como botones: "Mañana", "Mié 23"… */
+function proximosDias(hoy: string) {
+  const dias: { id: string; titulo: string; desc?: string }[] = [];
+  for (let n = 1; dias.length < 4 && n < 10; n++) {
+    const f = sumarDias(hoy, n);
+    const ds = diaSemana(f);
+    if (ds === 0) continue;
+    const nro = Number(f.slice(8));
+    dias.push({
+      id: f,
+      titulo: n === 1 ? `Mañana ${DIAS_CORTOS[ds].toLowerCase()} ${nro}` : `${DIAS_CORTOS[ds]} ${nro}`,
+      desc: ds === 6 ? "Solo a la mañana" : undefined,
+    });
+  }
+  return dias;
 }
