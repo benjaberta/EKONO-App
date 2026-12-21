@@ -3,8 +3,8 @@ import { cacheLife } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 
 /**
- * Precios que se muestran al cliente particular antes de pedir. Obrador y baño son por mes
- * y sin IVA (se muestran "+ IVA"). La tierra no tiene precio publicado: depende de la demanda.
+ * Precios que se muestran al cliente particular antes de pedir. Obrador y baño son por mes.
+ * La tierra no tiene precio publicado: depende de la demanda.
  */
 export type PreciosPublicos = { volquete: number | null; obrador: number | null; bano: number | null; combo: number | null };
 const ITEMS = ["volquete", "obrador", "bano", "combo_obrador_bano"] as const;
