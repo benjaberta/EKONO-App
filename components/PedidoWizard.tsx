@@ -84,8 +84,37 @@ function leerUltimo(): Pedido | null {
   }
 }
 
+// Últimas obras usadas desde este celular (con su punto en el mapa), para elegirlas con un toque.
+const CLAVE_DIRECCIONES = "ekono:direcciones";
+const MAX_DIRECCIONES = 4;
+type Direccion = Pick<Pedido, "calle" | "esSanFrancisco" | "localidad" | "indicaciones" | "latitud" | "longitud">;
+const mismaDireccion = (a: Pick<Pedido, "calle" | "localidad">, b: Pick<Pedido, "calle" | "localidad">) =>
+  a.calle.trim().toLowerCase() === b.calle.trim().toLowerCase() && a.localidad.trim().toLowerCase() === b.localidad.trim().toLowerCase();
+
+function leerDirecciones(): Direccion[] {
+  try {
+    const crudo = JSON.parse(localStorage.getItem(CLAVE_DIRECCIONES) ?? "[]");
+    if (!Array.isArray(crudo)) return [];
+    return crudo
+      .filter((d) => d && typeof d.calle === "string" && d.calle.trim() && typeof d.esSanFrancisco === "boolean")
+      .map((d) => ({
+        calle: d.calle,
+        esSanFrancisco: d.esSanFrancisco,
+        localidad: typeof d.localidad === "string" ? d.localidad : "",
+        indicaciones: typeof d.indicaciones === "string" ? d.indicaciones : "",
+        latitud: typeof d.latitud === "number" ? d.latitud : null,
+        longitud: typeof d.longitud === "number" ? d.longitud : null,
+      }))
+      .slice(0, MAX_DIRECCIONES);
+  } catch {
+    return [];
+  }
+}
+
 function guardarRecordados(p: Pedido) {
   try {
+    const nueva: Direccion = { calle: p.calle, esSanFrancisco: p.esSanFrancisco, localidad: p.localidad, indicaciones: p.indicaciones, latitud: p.latitud, longitud: p.longitud };
+    localStorage.setItem(CLAVE_DIRECCIONES, JSON.stringify([nueva, ...leerDirecciones().filter((d) => !mismaDireccion(d, p))].slice(0, MAX_DIRECCIONES)));
     localStorage.setItem(CLAVE_ULTIMO, JSON.stringify(Object.fromEntries(Object.entries(p).filter(([k]) => !SIN_REPETIR.has(k as keyof Pedido)))));
     localStorage.setItem(CLAVE_DATOS, JSON.stringify(Object.fromEntries(CAMPOS_RECORDADOS.map((k) => [k, p[k]]))));
   } catch {
@@ -103,6 +132,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
   const [ultimo, setUltimo] = useState<Pedido | null>(null);
+  const [direcciones, setDirecciones] = useState<Direccion[]>([]);
   const [otroDia, setOtroDia] = useState(false);
   // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
   const inicio = useRef(0);
@@ -115,6 +145,11 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
     setUltimo(leerUltimo());
     const r = leerRecordados();
+    const dirs = leerDirecciones();
+    // Pedidos de antes de la lista: se ofrece la dirección que quedó guardada.
+    if (!dirs.length && r?.calle)
+      dirs.push({ calle: r.calle, esSanFrancisco: r.esSanFrancisco ?? true, localidad: r.localidad ?? "", indicaciones: r.indicaciones ?? "", latitud: null, longitud: null });
+    setDirecciones(dirs);
     if (!r) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
     setRecordados(r);
@@ -251,9 +286,26 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           <button
             type="button"
             onClick={() => {
+              // Mismo servicio, día y datos: solo cambia la obra.
+              setP((prev) => ({ ...prev, calle: "", indicaciones: "", latitud: null, longitud: null, ubicacionVolquete: null, lugarFinde: null }));
+              setDirecciones(leerDirecciones());
+              setEnvio(null);
+              inicio.current = Date.now();
+              setPaso("direccion");
+              window.history.replaceState(null, "");
+            }}
+            className="mt-6 w-full rounded-xl border-2 border-verde bg-sel py-4 font-display font-extrabold uppercase tracking-wide text-verde"
+          >
+            + Lo mismo en otra dirección
+          </button>
+          <p className="mt-1 text-sm text-suave">Para otra obra: mismo servicio, día y datos; solo cargás la dirección.</p>
+          <button
+            type="button"
+            onClick={() => {
               const r = leerRecordados();
               setRecordados(r);
               setUltimo(leerUltimo());
+              setDirecciones(leerDirecciones());
               setOtroDia(false);
               setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
@@ -333,6 +385,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
                 </Campo>
               )}
               <Aviso>Los volquetes de EKONO tienen un único tamaño y se dejan <strong>2 días</strong>. Si lo necesitás menos o más tiempo, lo coordinás con EKONO.</Aviso>
+              <p className="text-sm text-suave">¿Necesitás volquetes en distintas obras? Hacé un pedido por dirección: al terminar lo repetís para otra con un toque.</p>
               <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-[0.95rem] text-amber-950">
                 <strong>No se puede cargar:</strong> {PROHIBIDOS}.
               </p>
@@ -428,20 +481,25 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
                 value={p.localidad} onChange={(e) => set("localidad", e.target.value)} />
             </Campo>
           )}
-          {recordados?.calle && p.calle !== recordados.calle && (
-            <button
-              type="button"
-              onClick={() => {
-                set("calle", recordados.calle ?? "");
-                set("esSanFrancisco", recordados.esSanFrancisco ?? true);
-                set("localidad", recordados.localidad ?? "");
-                set("indicaciones", recordados.indicaciones ?? "");
-              }}
-              className="w-full rounded-xl border border-dashed border-verde/60 bg-sel px-4 py-3 text-left text-[0.95rem]"
-            >
-              <span className="font-semibold text-verde">Usar la dirección anterior</span>
-              <span className="block text-suave">{recordados.calle}{recordados.esSanFrancisco === false && recordados.localidad ? `, ${recordados.localidad}` : ""}</span>
-            </button>
+          {direcciones.some((d) => !mismaDireccion(d, p)) && (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-suave">Usar una dirección anterior:</p>
+              <div className="space-y-2">
+                {direcciones.filter((d) => !mismaDireccion(d, p)).map((d) => (
+                  <button
+                    key={`${d.calle}|${d.localidad}`}
+                    type="button"
+                    onClick={() => {
+                      for (const k of ["calle", "esSanFrancisco", "localidad", "indicaciones", "latitud", "longitud"] as const) set(k, d[k]);
+                    }}
+                    className="w-full rounded-xl border border-dashed border-verde/60 bg-sel px-4 py-3 text-left text-[0.95rem]"
+                  >
+                    <span className="font-semibold">{d.calle}{!d.esSanFrancisco && d.localidad ? `, ${d.localidad}` : ""}</span>
+                    {d.indicaciones && <span className="block truncate text-sm text-suave">{d.indicaciones}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           <Campo id="calle" etiqueta="Calle y número" error={errores.calle}>
             <input id="calle" className={inputCls(errores.calle)} placeholder="Ej.: San Martín 245" autoComplete="street-address"
