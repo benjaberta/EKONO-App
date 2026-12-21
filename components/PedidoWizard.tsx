@@ -305,9 +305,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             elegidos={p.servicios}
             opciones={SERVICIOS.map((s) =>
               s.id === "volquete" && precios?.volquete ? { ...s, precio: `Particulares: ${pesos(precios.volquete)}` }
-              : s.id === "obrador" && precios?.obrador ? { ...s, precio: `Particulares: ${pesos(precios.obrador)} por mes + IVA` }
-              : s.id === "bano" && precios?.bano ? { ...s, precio: `Particulares: ${pesos(precios.bano)} por mes + IVA` }
-              : s.id === "tierra" ? { ...s, precio: "Precio a consultar" }
+              : s.id === "obrador" && precios?.obrador ? { ...s, precio: `Particulares: ${pesos(precios.obrador)} por mes` }
+              : s.id === "bano" && precios?.bano ? { ...s, precio: `Particulares: ${pesos(precios.bano)} por mes` }
               : s,
             )}
             onAlternar={alternar}
@@ -370,7 +369,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
                 Cada volquete trae aprox. {M3_POR_VOLQUETE} m³ de tierra.
               </Aviso>
               <Aviso>
-                <strong>Precio a consultar.</strong> Depende de la disponibilidad: completá los datos y EKONO te confirma el precio por WhatsApp.
+                El precio de la tierra te lo confirmamos por WhatsApp cuando revisamos tu pedido.
               </Aviso>
             </Bloque>
           )}
@@ -555,8 +554,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             nombre="tipoCliente"
             valor={p.tipoCliente}
             opciones={[
-              { id: "particular", titulo: "Pedido particular", desc: "Se aplica la tarifa vigente para particulares." },
-              { id: "empresa", titulo: "Empresa o cliente industrial", desc: "Buscamos el acuerdo por CUIT o razón social." },
+              { id: "particular", titulo: "Pedido particular" },
+              { id: "empresa", titulo: "Empresa o cliente industrial" },
             ]}
             onChange={(v) => {
               set("tipoCliente", v);
@@ -896,7 +895,7 @@ function Fila({ t, v, irA }: { t: string; v: string; irA: () => void }) {
 
 /**
  * Precio en el resumen, servicio por servicio (particulares en San Francisco tienen la tarifa a la vista).
- * Obrador y baño se muestran sin IVA; tierra y movimiento de suelo los confirma EKONO.
+ * Tierra y movimiento de suelo los confirma EKONO.
  */
 function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos }) {
   const fuera = !p.esSanFrancisco;
@@ -906,12 +905,12 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
     const v = particular ? (s === "volquete" ? precios?.volquete : s === "obrador" ? precios?.obrador : s === "bano" ? precios?.bano : null) : null;
     const titulo = nombreServicio(s);
     if (!particular) return { titulo, valor: "Tarifa de tu empresa" };
-    if (s === "tierra" || s === "movimiento") return { titulo, valor: "A consultar" };
+    if (s === "tierra" || s === "movimiento") return { titulo, valor: "Te lo confirmamos" };
     if (v == null) return { titulo, valor: "Lo confirma EKONO" };
-    if (s === "obrador") return { titulo, valor: `${pesos(v * p.obradorMeses)} + IVA`, detalle: `${mes(p.obradorMeses)} × ${pesos(v)}` };
+    if (s === "obrador") return { titulo, valor: pesos(v * p.obradorMeses), detalle: `${mes(p.obradorMeses)} × ${pesos(v)}` };
     if (s === "bano") {
       const n = p.banosCantidad;
-      return { titulo, valor: `${pesos(v * n * p.banosMeses)} + IVA`, detalle: `${n === 1 ? "1 baño" : `${n} baños`} × ${mes(p.banosMeses)} × ${pesos(v)}` };
+      return { titulo, valor: pesos(v * n * p.banosMeses), detalle: `${n === 1 ? "1 baño" : `${n} baños`} × ${mes(p.banosMeses)} × ${pesos(v)}` };
     }
     return { titulo, valor: pesos(v) };
   });
@@ -920,10 +919,11 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
     : null;
   if (combo && combo.meses > 0)
     lineas.push({ titulo: "Combo obrador + baño", valor: `− ${pesos(combo.total)}`, detalle: `${mes(combo.meses)} × ${pesos(combo.porMes)} de descuento` });
-  // Total cuando el pedido es solo obrador y/o baño (los dos con precio por mes + IVA).
-  const soloMensuales = particular && p.servicios.every((s) => s === "obrador" || s === "bano");
-  const total = soloMensuales && precios
-    ? (p.servicios.includes("obrador") && precios.obrador ? precios.obrador * p.obradorMeses : 0) +
+  // Total cuando todo lo pedido tiene precio a la vista (volquete, obrador y baño).
+  const conPrecio = particular && p.servicios.every((s) => s === "volquete" || s === "obrador" || s === "bano");
+  const total = conPrecio && precios
+    ? (p.servicios.includes("volquete") && precios.volquete ? precios.volquete : 0) +
+      (p.servicios.includes("obrador") && precios.obrador ? precios.obrador * p.obradorMeses : 0) +
       (p.servicios.includes("bano") && precios.bano ? precios.bano * p.banosCantidad * p.banosMeses : 0) -
       (combo?.total ?? 0)
     : 0;
@@ -943,10 +943,10 @@ function PrecioResumen({ p, precios }: { p: Pedido; precios?: PreciosPublicos })
           {"detalle" in l && l.detalle && <p className="text-right text-xs text-texto/60">{l.detalle}</p>}
         </div>
       ))}
-      {total > 0 && (
+      {total > 0 && lineas.length > 1 && (
         <div className="flex items-center justify-between gap-3 border-t border-verde/20 pt-1">
           <span className="font-bold">Total</span>
-          <span className="text-right font-display text-lg font-extrabold text-verde">{pesos(total)} + IVA</span>
+          <span className="text-right font-display text-lg font-extrabold text-verde">{pesos(total)}</span>
         </div>
       )}
       {fuera && (
@@ -973,24 +973,24 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
       <div role="status" className="mt-4 rounded-xl border-2 border-verde bg-sel px-4 py-3">
         <p className="font-bold text-verde">✓ {TITULO_COMBO}</p>
         <p className="text-[0.95rem]">
-          Particulares: <strong>{pesos(precios.combo)} por mes + IVA</strong> los dos juntos. Ahorrás {pesos(sueltos - precios.combo)} por mes.
+          Particulares: <strong>{pesos(precios.combo)} por mes</strong> los dos juntos.
         </p>
       </div>
     );
-  const falta: Servicio | null = obrador ? "bano" : bano ? "obrador" : null;
+  // Aparece recién cuando eligen obrador o baño: al que pide otra cosa no le suma.
+  if (!obrador && !bano) return null;
+  const falta: Servicio = obrador ? "bano" : "obrador";
   return (
-    <div className={`mt-4 rounded-xl px-4 py-3 ${falta ? "border-2 border-amber-400 bg-amber-50" : "bg-aviso"}`}>
+    <div className={"mt-4 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3"}>
       <p className="font-bold">
-        {falta === "bano" ? "¿Le sumás un baño químico?" : falta === "obrador" ? "¿Le sumás un obrador?" : `💡 ${TITULO_COMBO}`}
+        {falta === "bano" ? "¿Le sumás un baño químico?" : "¿Le sumás un obrador?"}
       </p>
       <p className="text-[0.95rem]">
-        Obrador + baño químico juntos: <strong>{pesos(precios.combo)} por mes + IVA</strong> en vez de {pesos(sueltos)}.
+        Obrador + baño químico juntos: <strong>{pesos(precios.combo)} por mes</strong> en vez de {pesos(sueltos)}.
       </p>
-      {falta && (
-        <button type="button" onClick={() => onSumar(falta)} className="mt-2 rounded-lg bg-verde px-4 py-2 text-sm font-bold text-white">
-          + Sumar {falta === "bano" ? "baño químico" : "obrador"}
-        </button>
-      )}
+      <button type="button" onClick={() => onSumar(falta)} className="mt-2 rounded-lg bg-verde px-4 py-2 text-sm font-bold text-white">
+        + Sumar {falta === "bano" ? "baño químico" : "obrador"}
+      </button>
     </div>
   );
 }
