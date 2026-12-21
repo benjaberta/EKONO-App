@@ -554,8 +554,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             nombre="tipoCliente"
             valor={p.tipoCliente}
             opciones={[
-              { id: "particular", titulo: "Pedido particular", desc: "Se aplica la tarifa vigente para particulares." },
-              { id: "empresa", titulo: "Empresa o cliente industrial", desc: "Buscamos el acuerdo por CUIT o razón social." },
+              { id: "particular", titulo: "Pedido particular" },
+              { id: "empresa", titulo: "Empresa o cliente industrial" },
             ]}
             onChange={(v) => {
               set("tipoCliente", v);
@@ -977,20 +977,20 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
         </p>
       </div>
     );
-  const falta: Servicio | null = obrador ? "bano" : bano ? "obrador" : null;
+  // Aparece recién cuando eligen obrador o baño: al que pide otra cosa no le suma.
+  if (!obrador && !bano) return null;
+  const falta: Servicio = obrador ? "bano" : "obrador";
   return (
-    <div className={`mt-4 rounded-xl px-4 py-3 ${falta ? "border-2 border-amber-400 bg-amber-50" : "bg-aviso"}`}>
+    <div className={"mt-4 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3"}>
       <p className="font-bold">
-        {falta === "bano" ? "¿Le sumás un baño químico?" : falta === "obrador" ? "¿Le sumás un obrador?" : `💡 ${TITULO_COMBO}`}
+        {falta === "bano" ? "¿Le sumás un baño químico?" : "¿Le sumás un obrador?"}
       </p>
       <p className="text-[0.95rem]">
         Obrador + baño químico juntos: <strong>{pesos(precios.combo)} por mes</strong> en vez de {pesos(sueltos)}.
       </p>
-      {falta && (
-        <button type="button" onClick={() => onSumar(falta)} className="mt-2 rounded-lg bg-verde px-4 py-2 text-sm font-bold text-white">
-          + Sumar {falta === "bano" ? "baño químico" : "obrador"}
-        </button>
-      )}
+      <button type="button" onClick={() => onSumar(falta)} className="mt-2 rounded-lg bg-verde px-4 py-2 text-sm font-bold text-white">
+        + Sumar {falta === "bano" ? "baño químico" : "obrador"}
+      </button>
     </div>
   );
 }
