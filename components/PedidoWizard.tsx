@@ -973,7 +973,7 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
       <div role="status" className="mt-4 rounded-xl border-2 border-verde bg-sel px-4 py-3">
         <p className="font-bold text-verde">✓ {TITULO_COMBO}</p>
         <p className="text-[0.95rem]">
-          Particulares: <strong>{pesos(precios.combo)} por mes</strong> los dos juntos. Ahorrás {pesos(sueltos - precios.combo)} por mes.
+          Particulares: <strong>{pesos(precios.combo)} por mes</strong> los dos juntos.
         </p>
       </div>
     );
