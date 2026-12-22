@@ -10,8 +10,8 @@ export default async function Home() {
   const precios = await preciosPublicos();
 
   return (
-    <div className="md:flex md:min-h-dvh md:items-center md:justify-center md:gap-16 md:p-10">
-      <aside className="hidden max-w-sm text-white md:block">
+    <div className="md:flex md:min-h-dvh md:items-start md:justify-center md:gap-16 md:p-10">
+      <aside className="hidden max-w-sm md:pt-3 text-white md:block">
         <Logo className="-ml-2 h-20 w-auto" color="#12a150" linea="#12a150" />
         <h2 className="mt-8 font-display text-4xl font-black uppercase leading-[1.05] tracking-tight">
           Soluciones integrales
