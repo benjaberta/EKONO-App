@@ -21,9 +21,9 @@ export default async function Home() {
         <p className="mt-5 text-white/70">
           Hacé tu pedido en un minuto y EKONO te confirma por WhatsApp.
         </p>
-        <ul className="mt-6 space-y-2 font-display text-sm font-bold uppercase tracking-wide text-white/90">
-          {["Volquetes", "Obradores", "Baños químicos", "Tierra negra, colorada y mezcla", "Movimiento de suelo", "Tarifas acordadas para empresas"].map((t) => (
-            <li key={t}><span className="text-verde-vivo">▪</span> {t}</li>
+        <ul className="mt-7 space-y-3 font-display text-base font-semibold text-white/90">
+          {["Volquetes", "Obradores", "Baños químicos", "Tierra", "Movimiento de suelo"].map((t) => (
+            <li key={t} className="flex items-center gap-3"><span aria-hidden className="size-1.5 shrink-0 rounded-full bg-verde-vivo" />{t}</li>
           ))}
         </ul>
         <div className="mt-10">
