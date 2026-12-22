@@ -82,7 +82,7 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, r
         </div>
 
         {/* Camiones */}
-        <section className="grid gap-4 xl:grid-cols-2">
+        <section className="grid content-start gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto xl:grid-cols-2">
           {camiones.map((c) => (
             <Camion key={c.id} c={c} fecha={fecha} choferes={choferes} pendiente={pendiente} correr={correr} />
           ))}
@@ -118,7 +118,7 @@ function PorAsignar({ titulo, vacio, lista, camiones, fecha, resaltar, pendiente
         <article key={p.id} className={tarjeta(p.id === resaltar)}>
           <Encabezado p={p} />
           <p className="mt-1 text-xs font-semibold">
-            {p.sinEntregar ? <span className="text-red-700">Quedó sin {p.tipo === "retiro" ? "retirar" : "entregar"} el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">Lo antes posible</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
+            {p.sinEntregar ? <span className="text-red-700">Quedó sin {p.tipo === "retiro" ? "retirar" : "entregar"} el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">{p.tipo === "retiro" ? `Listo para retirar · avisó el ${fechaCorta(p.fecha)}` : "Lo antes posible"}</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
           </p>
           <BotonesCamion camiones={camiones} pendiente={pendiente} onElegir={(c) => correr(() => asignarPedido(p.id, c, fecha))} />
           {p.tipo === "retiro" && (
@@ -136,15 +136,23 @@ const A_LA_VISTA = 8;
 
 function VolquetesEnObra({ lista, ...comun }: Comun & { lista: EnObra[] }) {
   const [todos, setTodos] = useState(false);
+  const [busca, setBusca] = useState("");
+  const llano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = llano(busca.trim());
+  const encontrados = q ? lista.filter((o) => llano(`${o.codigo} ${o.nombre} ${o.direccion} ${o.localidad ?? ""}`).includes(q)) : lista;
   return (
     <section className="space-y-3">
       <div>
         <h2 className={tituloLista}>Volquetes en obra · {lista.reduce((n, o) => n + o.volquetes, 0)}</h2>
-        <p className="mt-1 text-xs text-suave">Tocá un camión para programar el retiro el {fechaCorta(comun.fecha)}. Arriba, los que hace más que están.</p>
+        <p className="mt-1 text-xs text-suave">Tocá un camión cuando quieras retirarlo el {fechaCorta(comun.fecha)}, aunque el cliente no haya avisado. Arriba, los que hace más que están.</p>
       </div>
       {!lista.length && <p className="rounded-2xl border border-dashed border-borde p-4 text-sm text-suave">No hay volquetes en obra sin retiro programado.</p>}
-      {(todos ? lista : lista.slice(0, A_LA_VISTA)).map((o) => <EnObraTarjeta key={o.id} o={o} {...comun} />)}
-      {!todos && lista.length > A_LA_VISTA && (
+      {lista.length > A_LA_VISTA && (
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente o dirección" aria-label="Buscar cliente o dirección" className="w-full rounded-xl border border-borde bg-white px-3 py-2.5" />
+      )}
+      {q && !encontrados.length && <p className="text-sm text-suave">No hay volquetes en obra con «{busca.trim()}».</p>}
+      {(todos || q ? encontrados : lista.slice(0, A_LA_VISTA)).map((o) => <EnObraTarjeta key={o.id} o={o} {...comun} />)}
+      {!todos && !q && lista.length > A_LA_VISTA && (
         <button type="button" onClick={() => setTodos(true)} className="w-full rounded-xl border border-borde bg-white px-4 py-2.5 text-sm font-semibold">
           Ver los {lista.length - A_LA_VISTA} que faltan
         </button>
@@ -179,6 +187,9 @@ function EnObraTarjeta({ o, camiones, fecha, resaltar, pendiente, correr }: Comu
         </label>
       )}
       <BotonesCamion camiones={camiones} pendiente={pendiente} onElegir={(c) => correr(() => programarRetiro(o.id, c, fecha, Math.min(cantidad, o.volquetes)))} />
+      <button type="button" disabled={pendiente} onClick={() => correr(() => programarRetiro(o.id, null, fecha, Math.min(cantidad, o.volquetes)))} className="mt-3 text-left text-sm font-semibold text-suave underline underline-offset-2">
+        El cliente avisó que está listo (asignar después)
+      </button>
     </article>
   );
 }

@@ -104,12 +104,13 @@ async function proximoOrden(camionId: string, fecha: string) {
 
 /**
  * La oficina programa el retiro de los volquetes de un pedido entregado y lo pone en la hoja de un
- * camión, todo en un toque. Va sin cargo; si se cobra, el precio se cambia en el pedido del retiro.
+ * camión, todo en un toque. Sin camión (el cliente avisó que está listo y todavía no se decidió
+ * cuándo ir), queda en "Retiros para asignar". Va sin cargo; si se cobra, el precio se cambia en el pedido del retiro.
  */
-export async function programarRetiro(origenId: string, camionId: string, fecha: string, cantidad: number): Promise<Resultado> {
+export async function programarRetiro(origenId: string, camionId: string | null, fecha: string, cantidad: number): Promise<Resultado> {
   await exigirSesion();
-  if (!UUID.test(origenId) || !UUID.test(camionId) || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
-  if (fecha < hoyArgentina()) return { ok: false, error: "Ese día ya pasó. Elegí hoy o un día que viene." };
+  if (!UUID.test(origenId) || (camionId !== null && !UUID.test(camionId)) || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
+  if (camionId && fecha < hoyArgentina()) return { ok: false, error: "Ese día ya pasó. Elegí hoy o un día que viene." };
   const db = supabaseAdmin();
   const { data: o } = await db.from("pedidos").select("*, pedido_items(servicio, cantidad)").eq("id", origenId).maybeSingle();
   if (!o || o.estado !== "entregado" || o.suelo_etapa) return { ok: false, error: "Ese pedido no tiene volquetes en obra." };
@@ -122,10 +123,10 @@ export async function programarRetiro(origenId: string, camionId: string, fecha:
 
     const { id } = await crearSeguimiento(
       o,
-      { tipo: "retiro", cantidad, fecha, loAntesPosible: false, descripcion: "Retiro de volquete", precio: 0 },
-      { estado: "entrega_confirmada", visto_en: new Date().toISOString(), camion_id: camionId, ruta_fecha: fecha, ruta_orden: await proximoOrden(camionId, fecha) },
+      { tipo: "retiro", cantidad, fecha: camionId ? fecha : hoyArgentina(), loAntesPosible: !camionId, descripcion: "Retiro de volquete", precio: 0 },
+      { estado: "entrega_confirmada", visto_en: new Date().toISOString(), ...(camionId ? { camion_id: camionId, ruta_fecha: fecha, ruta_orden: await proximoOrden(camionId, fecha) } : {}) },
     );
-    await db.from("cambios_estado_pedido").insert({ pedido_id: id, estado_anterior: null, estado_nuevo: "entrega_confirmada", motivo: "Retiro programado por la oficina" });
+    await db.from("cambios_estado_pedido").insert({ pedido_id: id, estado_anterior: null, estado_nuevo: "entrega_confirmada", motivo: camionId ? "Retiro programado por la oficina" : "El cliente avisó que está listo para retirar" });
   } catch (e) {
     console.error("programarRetiro:", e instanceof Error ? e.message : e);
     return { ok: false, error: "No se pudo programar el retiro. Probá de nuevo." };
