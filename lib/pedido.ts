@@ -86,7 +86,7 @@ export const M3_POR_VOLQUETE = 5;
 
 // El orden de esta lista es el orden en que se muestran y se guardan.
 export const SERVICIOS: { id: Servicio; titulo: string; desc: string }[] = [
-  { id: "volquete", titulo: "Volquete", desc: "Para retirar basura, poda, escombro y otros residuos." },
+  { id: "volquete", titulo: "Volquete", desc: "Para retirar basura, poda, escombro y otros residuos. Alquiler diario." },
   { id: "obrador", titulo: "Obrador", desc: "Espacio cerrado para guardar materiales y equipos. Alquiler mensual." },
   { id: "bano", titulo: "Baño químico", desc: "Para tu obra o evento. Alquiler mensual." },
   { id: "tierra", titulo: "Tierra", desc: `Tierra negra, colorada o mezcla. Cada volquete trae aprox. ${M3_POR_VOLQUETE} m³.` },
