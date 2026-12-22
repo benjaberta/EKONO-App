@@ -386,7 +386,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             nombre="Servicios"
             elegidos={p.servicios}
             opciones={SERVICIOS.map((s) =>
-              s.id === "volquete" && precios?.volquete ? { ...s, precio: `Particulares: ${pesos(precios.volquete)}` }
+              s.id === "volquete" && precios?.volquete ? { ...s, precio: `Particulares: ${pesos(precios.volquete)} por volquete` }
               : s.id === "obrador" && precios?.obrador ? { ...s, precio: `Particulares: ${pesos(precios.obrador)} por mes` }
               : s.id === "bano" && precios?.bano ? { ...s, precio: `Particulares: ${pesos(precios.bano)} por mes` }
               : s,
