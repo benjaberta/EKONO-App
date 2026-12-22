@@ -83,6 +83,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
       .from("pedidos")
       .select(CAMPOS)
       .eq("estado", "entrega_confirmada")
+      .is("suelo_etapa", null) // movimiento de suelo no va en los camiones de reparto
       .is("ruta_fecha", null)
       .or(`lo_antes_posible.eq.true,fecha_solicitada.lte.${fecha}`)
       .order("fecha_solicitada")

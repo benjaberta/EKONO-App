@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { abrirSesion, cerrarSesion, credencialesValidas, exigirSesion } from "@/lib/sesion";
-import { type Estado, NOMBRE_ORIGEN } from "@/lib/panel";
+import { type Estado, fechaCorta, NOMBRE_ORIGEN, pesos } from "@/lib/panel";
 import { type Pedido, type Servicio, serviciosOrdenados, validarPaso } from "@/lib/pedido";
 import { insertarPedido } from "@/lib/guardarPedido";
 import { aplicarEstado } from "@/lib/estados";
 import { hoyArgentina } from "@/lib/guardarPedido";
+import { esEtapaSuelo, etapaInfo, type EtapaSuelo } from "@/lib/suelo";
 import { errorFechaPropuesta, textoPropuesta } from "@/lib/propuesta";
 
 /* ---------- Ingreso ---------- */
@@ -105,6 +106,62 @@ export async function cambiarEstado(pedidoId: string, nuevo: Estado, motivo?: st
     revalidatePath(`/panel/${pedidoId}`);
   }
   return r;
+}
+
+export type CambioSuelo = { precio?: number | null; fecha?: string; motivo?: string };
+
+/** Movimiento de suelo: pasa la consulta de etapa (con su precio y día) y deja registro en el historial. */
+export async function cambiarEtapaSuelo(pedidoId: string, actual: EtapaSuelo, nueva: EtapaSuelo, datos: CambioSuelo = {}): Promise<ResultadoPanel> {
+  await exigirSesion();
+  if (!esEtapaSuelo(actual) || !esEtapaSuelo(nueva)) return { ok: false, error: "Etapa inválida." };
+  const db = supabaseAdmin();
+  const { data: p } = await db.from("pedidos").select("estado, suelo_etapa, fecha_solicitada, total_estimado, pedido_items(id)").eq("id", pedidoId).maybeSingle();
+  if (!p?.suelo_etapa) return { ok: false, error: "No se encontró la consulta." };
+  if (p.suelo_etapa !== actual) return { ok: false, error: "La consulta cambió mientras la mirabas. Actualizá la página." };
+
+  const conPrecio = nueva === "presupuestado" || nueva === "agendado";
+  const precio = datos.precio;
+  if (conPrecio && (typeof precio !== "number" || !Number.isFinite(precio) || precio <= 0)) return { ok: false, error: "Cargá el precio del trabajo." };
+  const fecha = String(datos.fecha ?? "");
+  if (nueva === "agendado") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(fecha))) return { ok: false, error: "Elegí el día del trabajo." };
+    if (fecha < hoyArgentina() && fecha !== p.fecha_solicitada) return { ok: false, error: "Ese día ya pasó. Elegí otro." };
+  }
+  if (nueva === "terminado" && actual !== "agendado") return { ok: false, error: "Primero agendá el trabajo." };
+
+  const ahora = new Date().toISOString();
+  const { data: cambiado, error } = await db
+    .from("pedidos")
+    .update({
+      suelo_etapa: nueva,
+      estado: etapaInfo(nueva).estado,
+      actualizado_en: ahora,
+      entregado_en: nueva === "terminado" ? ahora : null,
+      ...(conPrecio ? { total_estimado: precio } : {}),
+      // Con día acordado deja de ser "a coordinar".
+      ...(nueva === "agendado" ? { fecha_solicitada: fecha, lo_antes_posible: false } : nueva === "para_llamar" ? { lo_antes_posible: true } : {}),
+    })
+    .eq("id", pedidoId)
+    .eq("suelo_etapa", actual)
+    .select("id");
+  if (error) return { ok: false, error: "No se pudo guardar el cambio." };
+  if (!cambiado?.length) return { ok: false, error: "La consulta cambió mientras la mirabas. Actualizá la página." };
+
+  if (conPrecio) {
+    const { error: e } = await db.from("pedido_items").update({ precio_unitario: precio, subtotal: precio, actualizado_en: ahora }).eq("pedido_id", pedidoId);
+    if (e) return { ok: false, error: "Se cambió la etapa, pero no se pudo guardar el precio. Probá de nuevo." };
+  }
+
+  const detalle = nueva === "agendado" ? `para el ${fechaCorta(fecha)} · ${pesos(precio)}` : nueva === "presupuestado" ? pesos(precio) : datos.motivo?.trim().slice(0, 500);
+  await db.from("cambios_estado_pedido").insert({
+    pedido_id: pedidoId,
+    estado_anterior: p.estado,
+    estado_nuevo: etapaInfo(nueva).estado,
+    motivo: [etapaInfo(nueva).titulo, detalle].filter(Boolean).join(" · "),
+  });
+  revalidatePath("/panel");
+  revalidatePath(`/panel/${pedidoId}`);
+  return { ok: true };
 }
 
 /** Marca el pedido como visto (deja de figurar como "Nuevo"). Solo la primera vez. */

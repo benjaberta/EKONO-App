@@ -5,10 +5,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, pesos, fechaACoordinar, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { diasDesde, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
+import AccionesSuelo from "./AccionesSuelo";
+import { detalleSuelo, type EtapaSuelo, etapaInfo } from "@/lib/suelo";
 import MarcarVisto from "../MarcarVisto";
 import { estadoObradores } from "@/lib/inventario";
 
@@ -80,7 +82,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
     ? await db.storage.from("comprobantes").createSignedUrl(p.comprobante_path, 600)
     : { data: null };
 
-  const info = estadoInfo(p.estado);
+  const suelo = p.suelo_etapa as EtapaSuelo | null; // movimiento de suelo: gestión aparte
+  const info = suelo ? etapaInfo(suelo) : estadoInfo(p.estado);
   const origen = p.pedido_origen as { id: string; codigo_publico: string } | null;
   const seguimientos = (p.seguimientos ?? []) as { id: string; codigo_publico: string; tipo: string; estado: string }[];
   const diasEnObra = p.estado === "entregado" ? diasDesde(p.entregado_en) : null;
@@ -89,7 +92,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   return (
     <>
       {!p.visto_en && <MarcarVisto id={p.id} />}
-      <Link href={`/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
+      <Link href={suelo ? `/panel?vista=suelo&etapa=${suelo}` : `/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex flex-wrap items-center gap-2 font-display text-3xl font-black tracking-wide">
@@ -146,16 +149,16 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           </section>
 
           <section className="rounded-xl border border-borde bg-white p-4">
-            <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega</h2>
+            <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">{suelo ? "Lugar y contacto" : "Entrega"}</h2>
             <dl className="mt-1 divide-y divide-borde text-[0.95rem]">
-              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{fechaACoordinar(p) ? <>A coordinar con el cliente · consultó el {fechaCorta(p.fecha_solicitada)}</> : <>{p.lo_antes_posible && <span className="mr-1.5 rounded bg-red-100 px-1.5 text-xs font-bold text-red-900">LO ANTES POSIBLE</span>}{p.lo_antes_posible ? `pedido el ${fechaCorta(p.fecha_solicitada)}` : fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</>}</dd></div>
+              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{suelo && p.lo_antes_posible ? "A coordinar con el cliente" : suelo ? fechaCorta(p.fecha_solicitada) : <>{p.lo_antes_posible && <span className="mr-1.5 rounded bg-red-100 px-1.5 text-xs font-bold text-red-900">LO ANTES POSIBLE</span>}{p.lo_antes_posible ? `pedido el ${fechaCorta(p.fecha_solicitada)}` : fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</>}</dd></div>
               {p.lugar_finde && p.lugar_finde !== "no_finde" && (
                 <div className={fila}><dt className="text-suave">Fin de semana</dt><dd className="text-right"><span className="rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">ordenanza</span> {nombreLugarFinde(p.lugar_finde as LugarFinde)}</dd></div>
               )}
               <div className={fila}><dt className="text-suave">Dirección</dt><dd className="text-right">{p.direccion}, {p.localidad ?? "San Francisco"}{!p.es_en_san_francisco && <span className="ml-1 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">fuera de SF</span>}</dd></div>
               {p.ubicacion_volquete && <div className={fila}><dt className="text-suave">Volquete</dt><dd className="text-right font-semibold">{p.ubicacion_volquete === "calle" ? "En la calle" : "Adentro del terreno"}</dd></div>}
               {p.indicaciones && <div className={fila}><dt className="text-suave">Indicaciones</dt><dd className="text-right">{p.indicaciones}</dd></div>}
-              <div className={fila}><dt className="text-suave">Recibe</dt><dd className="text-right">{p.nombre_recibe}</dd></div>
+              <div className={fila}><dt className="text-suave">{suelo ? "Contacto" : "Recibe"}</dt><dd className="text-right">{p.nombre_recibe}</dd></div>
               <div className={fila}>
                 <dt className="text-suave">WhatsApp</dt>
                 <dd className="flex flex-wrap justify-end gap-x-3 text-right">
@@ -163,7 +166,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
                   <a href={`tel:+${waCliente(p.whatsapp)}`} className="font-semibold text-verde">Llamar</a>
                 </dd>
               </div>
-              <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
+              {!suelo && <div className={fila}><dt className="text-suave">Pago</dt><dd className="text-right">{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>}
               {p.cobrado_monto != null && (
                 <div className={fila}><dt className="text-suave">Cobró el chofer</dt><dd className="text-right font-semibold">{pesos(Number(p.cobrado_monto))} en efectivo</dd></div>
               )}
@@ -189,7 +192,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             </a>
           </section>
 
-          {p.forma_pago === "transferencia" && (
+          {p.forma_pago === "transferencia" && !suelo && (
             <section className={`rounded-xl border p-4 ${comprobante ? "border-verde bg-white" : "border-borde bg-white"}`}>
               <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Comprobante de transferencia</h2>
               {comprobante ? (
@@ -217,8 +220,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
                 {historial.map((h, i) => (
                   <li key={i}>
                     <span className="text-suave">{new Date(h.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "short", timeStyle: "short" })}</span>{" "}
-                    → <strong>{estadoInfo(h.estado_nuevo).titulo}</strong>
-                    {h.motivo && <span className="text-suave"> — {h.motivo}</span>}
+                    → {suelo && h.motivo ? <strong>{h.motivo}</strong> : <strong>{estadoInfo(h.estado_nuevo).titulo}</strong>}
+                    {!suelo && h.motivo && <span className="text-suave"> — {h.motivo}</span>}
                   </li>
                 ))}
               </ol>
@@ -229,6 +232,16 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           )}
         </div>
 
+        {suelo ? (
+          <AccionesSuelo
+            pedido={{
+              id: p.id, codigo: p.codigo_publico, etapa: suelo, nombre: p.nombre_recibe, whatsapp: p.whatsapp,
+              fecha: p.fecha_solicitada, sinFecha: !!p.lo_antes_posible, total: p.total_estimado == null ? null : Number(p.total_estimado),
+              urlCliente: urlPedidoCliente(p.codigo_publico),
+            }}
+            detalle={detalleSuelo(items[0]?.descripcion)}
+          />
+        ) : (
         <AccionesPedido
           pedido={{
             id: p.id,
@@ -246,11 +259,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             comprobante: !!p.comprobante_path,
             urlCliente: urlPedidoCliente(p.codigo_publico),
             loAntesPosible: !!p.lo_antes_posible,
-            aCoordinar: fechaACoordinar(p),
             propuesta: p.fecha_propuesta ? { fecha: p.fecha_propuesta, horario: p.horario_propuesto, respuesta: p.propuesta_respuesta } : null,
           }}
           items={items}
         />
+        )}
       </div>
     </>
   );

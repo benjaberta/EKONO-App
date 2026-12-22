@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { Campo, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
 import {
   CARGAS, HORARIOS, M3_POR_VOLQUETE, PAGOS, type Pedido, pedidoVacio, type Servicio, SERVICIOS, serviciosOrdenados,
-  TIERRAS, TRABAJOS_SUELO, UBICACIONES, validarPaso,
-} from "@/lib/pedido";
+  TIERRAS, TRABAJOS_SUELO, UBICACIONES, validarPaso, soloSuelo } from "@/lib/pedido";
 import { pesos } from "@/lib/panel";
 import { cargarPedidoManual, type ClienteAnterior, type EstadoInicial, type Origen } from "../actions";
 import BuscarCliente from "./BuscarCliente";
@@ -65,6 +64,9 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
   const tiene = (s: Servicio) => p.servicios.includes(s);
   const alternar = (s: Servicio) => {
     setP((x) => ({ ...x, servicios: x.servicios.includes(s) ? x.servicios.filter((y) => y !== s) : [...x.servicios, s] }));
+    // Movimiento de suelo solo: arranca como consulta para llamar; el resto, como entrega confirmada.
+    const quedan = p.servicios.includes(s) ? p.servicios.filter((y) => y !== s) : [...p.servicios, s];
+    if (soloSuelo(quedan) !== soloSuelo(p.servicios)) setEstado(soloSuelo(quedan) ? "pendiente_de_aprobacion" : "entrega_confirmada");
     // Precio sugerido del volquete para particulares (el mismo que ve el cliente en la app).
     if (s === "volquete" && precioVolquete && p.tipoCliente === "particular" && precios.volquete == null)
       setPrecios((x) => ({ ...x, volquete: String(precioVolquete) }));
@@ -79,7 +81,10 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
     ? elegidos.reduce((n, s) => n + (numero(precios[s]) ?? 0) * cantidad(s), 0)
     : null;
 
-  const estados: { id: EstadoInicial; titulo: string; desc: string }[] = [
+  const estados: { id: EstadoInicial; titulo: string; desc: string }[] = soloSuelo(p.servicios) ? [
+    { id: "pendiente_de_aprobacion", titulo: "Para llamar", desc: "Falta hablar con el cliente o pasarle el precio." },
+    { id: "entrega_confirmada", titulo: "Ya hablado, con precio", desc: "Con fecha queda agendado; sin fecha, presupuestado." },
+  ] : [
     { id: "entrega_confirmada", titulo: "Entrega confirmada", desc: "Ya está acordado con el cliente." },
     ...(p.pago === "transferencia" ? [{ id: "aprobado_pago_anticipado" as const, titulo: "Aprobado · espera pago", desc: "Falta que transfiera." }] : []),
     { id: "pendiente_de_aprobacion", titulo: "Pendiente", desc: "Falta revisar precio o disponibilidad." },

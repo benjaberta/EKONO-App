@@ -1,7 +1,8 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { codigoPublico } from "@/lib/codigo";
-import { type Pedido, type Servicio, avisoFinde, soloDigitos, nombreCarga, nombreTierra, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
+import { etapaInfo, type EtapaSuelo } from "@/lib/suelo";
+import { type Pedido, type Servicio, avisoFinde, soloSuelo, soloDigitos, nombreCarga, nombreTierra, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
 
 // Todos los renglones llevan las mismas columnas: en un insert de varias filas,
 // supabase-js completa con null las que falten.
@@ -63,6 +64,9 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
   if (!items.length) throw new Error("Sin servicios");
   const empresa = p.tipoCliente === "empresa";
   const fecha = p.loAntesPosible ? hoyArgentina() : p.fecha;
+  // Solo movimiento de suelo: gestión aparte. Cargado a mano ya acordado: agendado si tiene día; si no, presupuestado.
+  const suelo = soloSuelo(p.servicios);
+  const sueloEtapa: EtapaSuelo | null = !suelo ? null : (o.estado ?? "pendiente_de_aprobacion") === "pendiente_de_aprobacion" ? "para_llamar" : p.loAntesPosible ? "presupuestado" : "agendado";
   const hayPunto = p.latitud != null && p.longitud != null;
 
   // Precios (carga manual): subtotal = precio × cantidad × meses, como en el panel.
@@ -102,7 +106,8 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
         // Carga "otro" o movimiento de suelo: EKONO tiene que consultar antes de presupuestar.
         tiene_a_confirmar: (p.servicios.includes("volquete") && p.carga === "otro") || p.servicios.includes("movimiento"),
         origen: o.origen ?? "web",
-        estado: o.estado ?? "pendiente_de_aprobacion",
+        estado: sueloEtapa ? etapaInfo(sueloEtapa).estado : (o.estado ?? "pendiente_de_aprobacion"),
+        suelo_etapa: sueloEtapa,
         visto_en: o.visto ? new Date().toISOString() : null,
         total_estimado: o.precios ? total : null,
         conexion_hash: o.conexion ?? null,
