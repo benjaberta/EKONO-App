@@ -91,7 +91,7 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
   ];
 
   const guardar = () => {
-    const e = Object.assign({}, ...["servicio", "detalle", "direccion", "fecha", "pago"].map((paso) => validarPaso(paso, p, hoyAR())));
+    const e = Object.assign({}, ...["servicio", "detalle", "direccion", "fecha", "pago"].map((paso) => validarPaso(paso, p, hoyAR(), true)));
     for (const s of elegidos) {
       const v = numero(precios[s]);
       if (v != null && (!Number.isFinite(v) || v < 0)) e[`precio_${s}`] = "Precio inválido.";
@@ -198,7 +198,7 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
             onChange={(v) => set("loAntesPosible", v === "ya")} />
           {!p.loAntesPosible && (
             <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
-              <InputFecha value={p.fecha} onChange={(v) => set("fecha", v)} invalido={!!errores.fecha} />
+              <InputFecha value={p.fecha} onChange={(v) => set("fecha", v)} invalido={!!errores.fecha} conFeriados />
             </Campo>
           )}
           <Campo id="horario" etiqueta="Horario">

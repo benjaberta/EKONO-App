@@ -9,7 +9,7 @@ import { asignarPedido, guardarDotacion, moverParada, quitarDeRuta } from "./act
 
 type Chofer = { id: string; nombre: string; whatsapp: string };
 export type CamionDia = { id: string; nombre: string; choferes: Chofer[]; paradas: Parada[] };
-export type Pendiente = Parada & { fecha: string; loAntesPosible: boolean; atrasado: boolean };
+export type Pendiente = Parada & { fecha: string; loAntesPosible: boolean; atrasado: boolean; sinEntregar: { fecha: string; camion: string | null } | null };
 
 const COLOR_ACCION: Record<string, string> = {
   nuevo: "bg-emerald-100 text-emerald-900",
@@ -77,7 +77,7 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, choferes 
             <article key={p.id} className="rounded-2xl border border-borde bg-white p-4">
               <Encabezado p={p} />
               <p className="mt-1 text-xs font-semibold">
-                {p.loAntesPosible ? <span className="text-red-700">Lo antes posible</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
+                {p.sinEntregar ? <span className="text-red-700">Quedó sin entregar el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">Lo antes posible</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {camiones.map((c) => (

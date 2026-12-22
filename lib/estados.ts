@@ -34,7 +34,7 @@ export async function aplicarEstado(pedidoId: string, nuevo: Estado, motivo?: st
   const ahora = new Date().toISOString();
   const { error: e1 } = await db
     .from("pedidos")
-    .update({ ...extra, estado: nuevo, actualizado_en: ahora, ...(nuevo === "entregado" ? { entregado_en: ahora } : {}) })
+    .update({ ...(nuevo === "entregado" ? { entregado_en: ahora } : {}), ...extra, estado: nuevo, actualizado_en: ahora })
     .eq("id", pedidoId);
   if (e1) return { ok: false, error: "No se pudo cambiar el estado." };
 

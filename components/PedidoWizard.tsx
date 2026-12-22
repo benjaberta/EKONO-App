@@ -9,6 +9,7 @@ import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/comp
 import type { PreciosPublicos } from "@/lib/tarifas";
 import { pesos, sumarDias } from "@/lib/panel";
 import { ahorroCombo, TITULO_COMBO } from "@/lib/combo";
+import { feriado } from "@/lib/feriados";
 import { Campo, fechaLarga, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
@@ -1102,13 +1103,13 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
 
 const DIAS_CORTOS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 
-/** Los próximos 4 días de entrega (sin domingos), como botones: "Mañana", "Mié 23"… */
+/** Los próximos 4 días de entrega (sin domingos ni feriados), como botones: "Mañana", "Mié 23"… */
 function proximosDias(hoy: string) {
   const dias: { id: string; titulo: string; desc?: string }[] = [];
-  for (let n = 1; dias.length < 4 && n < 10; n++) {
+  for (let n = 1; dias.length < 4 && n < 14; n++) {
     const f = sumarDias(hoy, n);
     const ds = diaSemana(f);
-    if (ds === 0) continue;
+    if (ds === 0 || feriado(f)) continue;
     const nro = Number(f.slice(8));
     dias.push({
       id: f,

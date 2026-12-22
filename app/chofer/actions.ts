@@ -21,19 +21,35 @@ export async function ingresarConCodigo(_: { error: string }, datos: FormData) {
   redirect("/chofer");
 }
 
-/** La parada tiene que ser de hoy y del camión en el que va el chofer. */
-async function paradaPropia(pedidoId: string) {
+const DIA_MS = 86_400_000;
+
+/** Momento real de una entrega que se mandó después (sin señal): hasta 7 días atrás. Si no sirve, ahora. */
+function momentoReal(hechoEn: unknown) {
+  const t = typeof hechoEn === "string" ? Date.parse(hechoEn) : NaN;
+  const ahora = Date.now();
+  return Number.isFinite(t) && t <= ahora && t > ahora - 7 * DIA_MS ? new Date(t) : new Date(ahora);
+}
+
+/**
+ * La parada tiene que ser del camión en el que va el chofer, y de hoy. Si la entrega se hizo otro día
+ * y llega tarde (`hecha`), vale la hoja desde ese día: la oficina la pudo haber pasado para más adelante.
+ */
+async function paradaPropia(pedidoId: string, hecha?: Date) {
   const ch = await exigirChofer();
   if (!UUID.test(pedidoId)) return { error: "Entrega inválida." } as const;
   const hoy = hoyArgentina();
-  const camion = await camionDelDia(ch, hoy);
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, estado, tipo, camion_id, ruta_fecha, forma_pago")
+    .select("id, codigo_publico, estado, tipo, camion_id, ruta_fecha, forma_pago, hecho_por_chofer_id")
     .eq("id", pedidoId)
     .maybeSingle();
-  if (!p || !camion || p.camion_id !== camion.id || p.ruta_fecha !== hoy) return { error: "Esta entrega ya no está en tu hoja de hoy. Actualizá la pantalla." } as const;
-  return { ch, p } as const;
+  // Ya la había marcado este chofer (se perdió la respuesta y el celular la mandó de nuevo).
+  if (p && hecha && p.hecho_por_chofer_id === ch.id && (p.estado === "entregado" || p.estado === "retirado")) return { ch, p, repetida: true } as const;
+  const diaHecha = hecha ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(hecha) : hoy;
+  const enFecha = !!p?.ruta_fecha && (diaHecha < hoy ? p.ruta_fecha >= diaHecha : p.ruta_fecha === hoy);
+  const camion = enFecha ? await camionDelDia(ch, p!.ruta_fecha) : null;
+  if (!p || !camion || p.camion_id !== camion.id) return { error: "Esta entrega ya no está en tu hoja de hoy. Actualizá la pantalla." } as const;
+  return { ch, p, repetida: false } as const;
 }
 
 const listo = (pedidoId: string): Resultado => {
@@ -49,11 +65,14 @@ const FIRMA = /^data:image\/png;base64,[A-Za-z0-9+/]+=*$/;
 /**
  * Entregado (o retirado, si es un retiro). Las entregas llevan su orden de entrega: firma de quien
  * recibe o, si no está, cómo quedó. Los retiros no. `cobrado`: lo que cobró en efectivo, o null.
+ * `hechoEn`: cuándo la hizo, si el celular la manda más tarde. Mandarla dos veces no la duplica.
  */
-export async function marcarHecha(pedidoId: string, cobrado: number | null, orden: DatosOrden | null): Promise<Resultado> {
-  const r = await paradaPropia(pedidoId);
+export async function marcarHecha(pedidoId: string, cobrado: number | null, orden: DatosOrden | null, hechoEn?: string): Promise<Resultado> {
+  const hecha = momentoReal(hechoEn);
+  const r = await paradaPropia(pedidoId, hecha);
   if ("error" in r) return { ok: false, error: r.error! };
   const { ch, p } = r;
+  if (r.repetida) return listo(pedidoId);
   if (p.estado !== "entrega_confirmada") return { ok: false, error: "Esta entrega ya estaba marcada." };
   const monto = p.forma_pago === "efectivo" && cobrado != null && Number.isFinite(cobrado) && cobrado >= 0 ? Math.round(cobrado) : null;
   if (monto != null && monto > 100_000_000) return { ok: false, error: "Revisá el monto cobrado." };
@@ -61,7 +80,7 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null, orde
   const db = supabaseAdmin();
   const nuevo = p.tipo === "retiro" ? "retirado" : "entregado";
   const cobro = p.forma_pago !== "efectivo" ? "" : monto != null ? ` · cobró ${pesos(monto)} en efectivo` : " · no cobró";
-  const extra = { hecho_por_chofer_id: ch.id, cobrado_monto: monto, cobrado_en: monto != null ? new Date().toISOString() : null, problema: null, problema_en: null };
+  const extra = { hecho_por_chofer_id: ch.id, cobrado_monto: monto, cobrado_en: monto != null ? hecha.toISOString() : null, problema: null, problema_en: null, ...(p.tipo === "retiro" ? {} : { entregado_en: hecha.toISOString() }) };
 
   if (p.tipo === "retiro") {
     const res = await aplicarEstado(pedidoId, nuevo, `Marcado por ${ch.nombre} desde la app${cobro}`, extra);
@@ -79,11 +98,13 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null, orde
     if (!FIRMA.test(fila.firma_png) || fila.firma_png.length > 300_000) return { ok: false, error: "La firma no se pudo leer. Borrala y firmá de nuevo." };
   } else if ((fila.sin_firma ?? "").length < 3) return { ok: false, error: "Contá por qué no se firmó." };
 
-  const { data: creada, error: eOrden } = await db
+  let { data: creada, error: eOrden } = await db
     .from("ordenes_entrega")
-    .insert({ pedido_id: p.id, chofer_id: ch.id, ...fila })
+    .insert({ pedido_id: p.id, chofer_id: ch.id, creado_en: hecha.toISOString(), ...fila })
     .select("numero")
     .single();
+  // Un intento anterior llegó a crear la orden pero no a marcar la entrega: se sigue con esa.
+  if (eOrden?.code === "23505") ({ data: creada, error: eOrden } = await db.from("ordenes_entrega").select("numero").eq("pedido_id", p.id).single());
   if (eOrden || !creada) return { ok: false, error: "No se pudo guardar la orden. Probá de nuevo." };
 
   const firma = fila.firma_png ? ` · firmó ${fila.recibio}` : ` · sin firma (${fila.sin_firma})`;

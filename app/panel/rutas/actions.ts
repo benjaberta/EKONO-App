@@ -101,7 +101,8 @@ export async function asignarPedido(pedidoId: string, camionId: string, fecha: s
     .maybeSingle();
   const { error } = await db
     .from("pedidos")
-    .update({ camion_id: camionId, ruta_fecha: fecha, ruta_orden: (ultimo?.ruta_orden ?? 0) + 1 })
+    // Se intenta de nuevo: el "No se pudo" anterior queda en el historial, no en la hoja nueva.
+    .update({ camion_id: camionId, ruta_fecha: fecha, ruta_orden: (ultimo?.ruta_orden ?? 0) + 1, problema: null, problema_en: null })
     .eq("id", pedidoId)
     .not("estado", "in", "(rechazado,pendiente_de_aprobacion)");
   if (error) return { ok: false, error: "No se pudo asignar el pedido." };

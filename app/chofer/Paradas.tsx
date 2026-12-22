@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { NOMBRE_ITEM, NOMBRE_HORARIO, pesos, waCliente } from "@/lib/panel";
 import { ACCION, mapaParada, type Parada } from "@/lib/rutas";
-import { marcarHecha, reportarProblema } from "./actions";
+import { reportarProblema } from "./actions";
+import { agregarEnvio, descartarEnvio, type Envio, haySenal, reintentarEnvio, usePorEnviar } from "./cola";
 import { useEntregasNuevas } from "./nuevas";
 import FirmaOrden from "./FirmaOrden";
 import { mensajeOrden, numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
@@ -20,7 +21,9 @@ const hecha = (p: Parada) => p.estado === "entregado" || p.estado === "retirado"
 const MOTIVOS = ["No había nadie", "El acceso estaba cerrado", "No había lugar", "El cliente lo canceló"];
 
 export default function Paradas({ paradas, soloVer, fecha, base }: { paradas: ParadaChofer[]; soloVer: boolean; fecha: string; base: string }) {
-  const hechas = paradas.filter(hecha).length;
+  const porEnviar = usePorEnviar();
+  const envioDe = (p: Parada) => (soloVer ? undefined : porEnviar.find((e) => e.id === p.id));
+  const hechas = paradas.filter((p) => hecha(p) || (envioDe(p) && !envioDe(p)!.error)).length;
   const { nuevas, marcarVistas } = useEntregasNuevas(paradas.map((p) => p.id), fecha, !soloVer);
   if (!paradas.length)
     return <p className="rounded-2xl border border-dashed border-borde bg-white p-5 text-center text-suave">{soloVer ? "Todavía no hay entregas para mañana." : "No tenés entregas por ahora. Si te agregan alguna, aparece acá sola."}</p>;
@@ -49,14 +52,14 @@ export default function Paradas({ paradas, soloVer, fecha, base }: { paradas: Pa
       )}
       <ol className="space-y-3">
         {paradas.map((p, i) => (
-          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} nueva={nuevas.includes(p.id)} base={base} />
+          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} envio={envioDe(p)} nueva={nuevas.includes(p.id)} base={base} />
         ))}
       </ol>
     </div>
   );
 }
 
-function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; soloVer: boolean; nueva: boolean; base: string }) {
+function Tarjeta({ p, n, soloVer, envio, nueva, base }: { p: ParadaChofer; envio?: Envio; n: number; soloVer: boolean; nueva: boolean; base: string }) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
   const [paso, setPaso] = useState<"" | "cobro" | "firma" | "problema">("");
@@ -76,11 +79,22 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
   const correr = (f: () => Promise<{ ok: boolean; error?: string }>) =>
     empezar(async () => {
       setError("");
-      const r = await f();
-      if (!r.ok) setError(r.error ?? "No se pudo guardar.");
-      else setPaso("");
-      router.refresh();
+      try {
+        const r = await f();
+        if (!r.ok) setError(r.error ?? "No se pudo guardar.");
+        else setPaso("");
+      } catch {
+        return setError("No hay señal. Probá de nuevo en un rato o llamá a la oficina.");
+      }
+      if (await haySenal()) router.refresh();
     });
+
+  // La entrega se guarda primero en el celular y de ahí se manda: sin señal no se pierde.
+  const hacer = (cobro: number | null, orden: Envio["orden"]) => {
+    agregarEnvio({ id: p.id, codigo: p.codigo, cobrado: cobro, orden, hechoEn: new Date().toISOString() });
+    setPaso("");
+  };
+  const guardada = !!envio && !envio.error && !listo;
 
   const boton = "flex-1 whitespace-nowrap rounded-xl border border-borde bg-white px-2 py-3 text-center text-sm font-bold";
 
@@ -135,7 +149,20 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
         </div>
       </div>
 
-      {!listo && (
+      {guardada && (
+        <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm font-bold text-sky-950">✓ {verbo} · guardado en el celular, enviando a la oficina…</p>
+      )}
+      {envio?.error && !listo && (
+        <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="font-bold">No se pudo guardar: {envio.error}</p>
+          <div className="mt-1 flex gap-4 font-bold">
+            <button type="button" onClick={() => reintentarEnvio(p.id)}>Reintentar</button>
+            <button type="button" onClick={() => descartarEnvio(p.id)} className="text-suave">Cargarla de nuevo</button>
+          </div>
+        </div>
+      )}
+
+      {!listo && !envio && (
         <>
           <div className="mt-3 flex gap-2">
             <a href={mapaParada(p)} target="_blank" rel="noreferrer" className={boton}>📍 Ir</a>
@@ -148,7 +175,7 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
               <button
                 type="button"
                 disabled={pendiente}
-                onClick={() => (efectivo ? setPaso("cobro") : esRetiro ? correr(() => marcarHecha(p.id, null, null)) : setPaso("firma"))}
+                onClick={() => (efectivo ? setPaso("cobro") : esRetiro ? hacer(null, null) : setPaso("firma"))}
                 className="flex-[2] rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50"
               >
                 ✓ {verbo}
@@ -172,11 +199,11 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
                   aria-label="Monto cobrado"
                 />
               </div>
-              <button type="button" disabled={pendiente || !monto} onClick={() => (esRetiro ? correr(() => marcarHecha(p.id, Number(monto), null)) : (setCobrado(Number(monto)), setPaso("firma")))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
+              <button type="button" disabled={pendiente || !monto} onClick={() => (esRetiro ? hacer(Number(monto), null) : (setCobrado(Number(monto)), setPaso("firma")))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
                 Cobré {monto ? pesos(Number(monto)) : ""} · {verbo}
               </button>
               <div className="flex justify-between text-sm font-semibold">
-                <button type="button" disabled={pendiente} onClick={() => (esRetiro ? correr(() => marcarHecha(p.id, null, null)) : (setCobrado(null), setPaso("firma")))} className="text-suave">{verbo}, pero no cobré</button>
+                <button type="button" disabled={pendiente} onClick={() => (esRetiro ? hacer(null, null) : (setCobrado(null), setPaso("firma")))} className="text-suave">{verbo}, pero no cobré</button>
                 <button type="button" onClick={() => setPaso("")} className="text-suave">Volver</button>
               </div>
             </div>
@@ -188,7 +215,7 @@ function Tarjeta({ p, n, soloVer, nueva, base }: { p: ParadaChofer; n: number; s
               verbo={verbo}
               pendiente={pendiente}
               whatsapp={waOrden}
-              onConfirmar={(orden) => correr(() => marcarHecha(p.id, efectivo ? cobrado : null, orden))}
+              onConfirmar={(orden) => hacer(efectivo ? cobrado : null, orden)}
               onVolver={() => setPaso(efectivo ? "cobro" : "")}
             />
           )}

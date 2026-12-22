@@ -84,8 +84,8 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
       .select(CAMPOS)
       .eq("estado", "entrega_confirmada")
       .is("suelo_etapa", null) // movimiento de suelo no va en los camiones de reparto
-      .is("ruta_fecha", null)
-      .or(`lo_antes_posible.eq.true,fecha_solicitada.lte.${fecha}`)
+      // También lo que quedó sin entregar en la hoja de un día anterior: vuelve para asignarlo de nuevo.
+      .or(`and(ruta_fecha.is.null,or(lo_antes_posible.eq.true,fecha_solicitada.lte.${fecha}))${fecha >= hoy ? `,ruta_fecha.lt.${hoy}` : ""}`)
       .order("fecha_solicitada")
       .returns<Fila[]>(),
   ]);
@@ -110,6 +110,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
     ...aParada(f),
     fecha: f.fecha_solicitada,
     loAntesPosible: f.lo_antes_posible,
+    sinEntregar: f.ruta_fecha ? { fecha: f.ruta_fecha, camion: (camiones ?? []).find((c) => c.id === f.camion_id)?.nombre ?? null } : null,
     atrasado: !f.lo_antes_posible && f.fecha_solicitada < fecha,
   }));
 

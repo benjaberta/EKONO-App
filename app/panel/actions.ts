@@ -196,7 +196,7 @@ export async function cargarPedidoManual(
   if (!["pendiente_de_aprobacion", "aprobado_pago_anticipado", "entrega_confirmada"].includes(estado)) return { ok: false, error: "Estado inválido." };
 
   for (const paso of ["servicio", "detalle", "direccion", "fecha", "pago"]) {
-    const errores = validarPaso(paso, p, "");
+    const errores = validarPaso(paso, p, "", true);
     if (Object.keys(errores).length) return { ok: false, error: Object.values(errores)[0] };
   }
   const elegidos = serviciosOrdenados(p.servicios);
