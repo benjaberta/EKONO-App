@@ -3,9 +3,11 @@ import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { connection } from "next/server";
-import { agruparPorDia, cantidadItem, diaAR, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaACoordinar, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
+import { agruparPorDia, cantidadItem, diaAR, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
+import { esEtapaSuelo, ETAPAS_SUELO, etapaInfo, SUELO_ABIERTAS } from "@/lib/suelo";
 import { salir } from "./actions";
+import ListaSuelo from "./ListaSuelo";
 import ActualizarSolo from "./ActualizarSolo";
 import { estadoObradores } from "@/lib/inventario";
 
@@ -37,11 +39,12 @@ type Fila = {
   entregado_en: string | null;
   visto_en: string | null;
   origen: string;
+  suelo_etapa: string | null;
   pedido_items: { servicio: string; cantidad: number }[];
 };
 
 const SELECT =
-  "id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, pedido_items(servicio, cantidad)";
+  "id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, suelo_etapa, pedido_items(servicio, cantidad)";
 
 /** Historial: los días ya pasados quedan arriba en estos estados (lo más reciente primero). */
 const HISTORIAL = new Set(["retirado", "rechazado"]);
@@ -54,6 +57,8 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const hoy = hoyAR();
   // Vista "Por día": todos los pedidos de una fecha de entrega, sea cual sea el estado.
   const dia = sp.vista === "dia" || esDia(sp.dia as string | undefined) ? (esDia(sp.dia as string | undefined) ? (sp.dia as string) : hoy) : null;
+  // Pestaña de movimiento de suelo: gestión aparte, con sus etapas.
+  const etapaSuelo = sp.vista === "suelo" ? (esEtapaSuelo(sp.etapa) ? sp.etapa : "para_llamar") : null;
   const filtro = typeof sp.estado === "string" && esEstado(sp.estado) ? sp.estado : "pendiente_de_aprobacion";
   const limite = Math.min(Math.max(Number(sp.limite) || PASO, PASO), 5000);
   // Pendientes es la bandeja de entrada: se ordena y agrupa por cuándo entró, lo nuevo arriba.
@@ -62,36 +67,46 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
 
   const db = supabaseAdmin();
   const consulta = dia
-    ? db.from("pedidos").select(SELECT).eq("fecha_solicitada", dia).order("creado_en", { ascending: true }).limit(500)
+    ? db.from("pedidos").select(SELECT).eq("fecha_solicitada", dia).or("suelo_etapa.is.null,suelo_etapa.in.(agendado,terminado)").order("creado_en", { ascending: true }).limit(500)
     : db
         .from("pedidos")
         .select(SELECT)
         .eq("estado", filtro)
+        .is("suelo_etapa", null)
         // Se agrupa por fecha de entrega. A entregar: lo más próximo arriba. Retirados / rechazados: lo último arriba.
         .order(porIngreso ? "creado_en" : "fecha_solicitada", { ascending: ascendente })
         // Dentro del día: entregados, los que llevan más tiempo en obra primero; el resto, lo último que entró arriba.
         .order(filtro === "entregado" ? "entregado_en" : "creado_en", { ascending: filtro === "entregado", nullsFirst: true })
         .limit(limite);
-  const [{ data, error }, conteos, { count: nuevos }, obradores] = await Promise.all([
+  const [{ data, error }, conteos, { count: nuevos }, obradores, conteosSuelo, { count: nuevasSuelo }] = await Promise.all([
     consulta,
     Promise.all(
       ESTADOS.map(async (e) => {
-        const { count } = await db.from("pedidos").select("id", { count: "exact", head: true }).eq("estado", e.id);
+        const { count } = await db.from("pedidos").select("id", { count: "exact", head: true }).eq("estado", e.id).is("suelo_etapa", null);
         return [e.id, count ?? 0] as const;
       }),
     ),
-    db.from("pedidos").select("id", { count: "exact", head: true }).is("visto_en", null),
+    db.from("pedidos").select("id", { count: "exact", head: true }).is("visto_en", null).is("suelo_etapa", null),
     estadoObradores(),
+    Promise.all(
+      ETAPAS_SUELO.map(async (e) => {
+        const { count } = await db.from("pedidos").select("id", { count: "exact", head: true }).eq("suelo_etapa", e.id);
+        return [e.id, count ?? 0] as const;
+      }),
+    ),
+    db.from("pedidos").select("id", { count: "exact", head: true }).is("visto_en", null).not("suelo_etapa", "is", null),
   ]);
   const cuenta = Object.fromEntries(conteos);
-  const pedidos = (data ?? []) as Fila[];
+  const cuentaSuelo: Record<string, number> = Object.fromEntries(conteosSuelo);
+  const sueloAbiertas = SUELO_ABIERTAS.reduce((n, e) => n + (cuentaSuelo[e] ?? 0), 0);
+  const pedidos = (etapaSuelo ? [] : (data ?? [])) as Fila[];
   const volquetesEnObra = !dia && filtro === "entregado" ? pedidos.reduce((n, p) => n + volquetesDe(p.pedido_items), 0) : 0;
   const grupos = agruparPorDia(pedidos, (p) => (porIngreso ? diaAR(p.creado_en) : p.fecha_solicitada.slice(0, 10)), dia ? true : ascendente);
-  const hayMas = !dia && pedidos.length >= limite;
+  const hayMas = !dia && !etapaSuelo && pedidos.length >= limite;
 
   return (
     <>
-      <ActualizarSolo nuevos={nuevos ?? 0} />
+      <ActualizarSolo nuevos={(nuevos ?? 0) + (nuevasSuelo ?? 0)} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-extrabold uppercase">Pedidos</h1>
         <div className="flex w-full items-center gap-4 sm:w-auto">
@@ -107,7 +122,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
       {/* En el celular las pestañas van en grilla, todas a la vista; en la compu, en fila. */}
       <nav aria-label="Filtrar por estado" className="mt-4 grid grid-cols-3 gap-2 pb-2 sm:flex sm:flex-wrap">
         {ESTADOS.map((e) => {
-          const activo = !dia && e.id === filtro;
+          const activo = !dia && !etapaSuelo && e.id === filtro;
           return (
             <Link
               key={e.id}
@@ -123,9 +138,18 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
           );
         })}
         <Link
+          href="/panel?vista=suelo"
+          aria-current={etapaSuelo ? "page" : undefined}
+          className={`col-span-2 rounded-xl border px-1 py-2 text-center text-[13px] font-semibold leading-tight transition sm:rounded-full sm:px-4 sm:text-sm ${
+            etapaSuelo ? "border-tierra bg-tierra text-white" : "border-tierra/40 bg-white text-tierra hover:border-tierra"
+          }`}
+        >
+          🚜 Movimiento de suelo <span className={`text-base sm:text-sm ${etapaSuelo ? "text-white/80" : ""}`}>{sueloAbiertas}</span>
+        </Link>
+        <Link
           href="/panel?vista=dia"
           aria-current={dia ? "page" : undefined}
-          className={`col-span-3 rounded-xl border px-1 py-2 text-center text-[13px] font-semibold leading-tight transition sm:rounded-full sm:px-4 sm:text-sm ${
+          className={`flex items-center justify-center rounded-xl border px-1 py-2 text-center text-[13px] font-semibold leading-tight transition sm:rounded-full sm:px-4 sm:text-sm ${
             dia ? "border-verde bg-verde text-white" : "border-borde bg-white hover:border-verde/50"
           }`}
         >
@@ -144,7 +168,13 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         </span>
       </Link>
 
-      {!!nuevos && (dia || filtro !== "pendiente_de_aprobacion") && (
+      {!!nuevasSuelo && !etapaSuelo && (
+        <Link href="/panel?vista=suelo" className="mt-3 block rounded-xl bg-tierra px-4 py-3 font-semibold text-white">
+          🚜 {nuevasSuelo === 1 ? "1 consulta nueva" : `${nuevasSuelo} consultas nuevas`} de movimiento de suelo → ver
+        </Link>
+      )}
+
+      {!!nuevos && (dia || etapaSuelo || filtro !== "pendiente_de_aprobacion") && (
         <Link href="/panel?estado=pendiente_de_aprobacion" className="mt-3 block rounded-xl bg-verde px-4 py-3 font-semibold text-white">
           {nuevos === 1 ? "Hay 1 pedido nuevo" : `Hay ${nuevos} pedidos nuevos`} → ver pendientes
         </Link>
@@ -172,9 +202,11 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         </div>
       )}
 
-      {error && <p role="alert" className="mt-6 text-error">No se pudieron cargar los pedidos.</p>}
+      {etapaSuelo && <ListaSuelo etapa={etapaSuelo} cuenta={cuentaSuelo} />}
 
-      {!error && pedidos.length === 0 && (
+      {error && !etapaSuelo && <p role="alert" className="mt-6 text-error">No se pudieron cargar los pedidos.</p>}
+
+      {!error && !etapaSuelo && pedidos.length === 0 && (
         <p className="mt-10 rounded-2xl border border-dashed border-borde bg-white p-8 text-center text-suave">
           {dia ? `No hay pedidos para entregar o retirar el ${fechaCorta(dia)}.` : <>No hay pedidos en «{estadoInfo(filtro).titulo}».</>}
         </p>
@@ -248,7 +280,14 @@ function Tarjeta({ p, conEstado }: { p: Fila; conEstado: boolean }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
-          {conEstado && <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${estadoInfo(p.estado).color}`}>{UNO[p.estado] ?? estadoInfo(p.estado).corto}</span>}
+          {conEstado && (
+            <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.suelo_etapa ? etapaInfo(p.suelo_etapa).color : estadoInfo(p.estado).color}`}>
+              {p.suelo_etapa ? etapaInfo(p.suelo_etapa).titulo : (UNO[p.estado] ?? estadoInfo(p.estado).corto)}
+            </span>
+          )}
+          {p.pedido_items.some((i) => i.servicio === "movimiento_suelo") && (
+            <span className="rounded bg-tierra/15 px-1.5 py-0.5 text-xs font-bold uppercase text-tierra">🚜 {p.suelo_etapa ? "Suelo" : "Coordinar suelo"}</span>
+          )}
           {!p.visto_en && <span className="rounded bg-verde px-1.5 py-0.5 text-xs font-bold uppercase text-white">Nuevo</span>}
           {p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta && (
             <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.propuesta_respuesta === "aceptada" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
@@ -269,12 +308,12 @@ function Tarjeta({ p, conEstado }: { p: Fila; conEstado: boolean }) {
           {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && (
             <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Comprobante ✓</span>
           )}
-          {p.estado === "entregado" && p.entregado_en ? (
+          {p.suelo_etapa ? (
+            <>Trabajo {fechaCorta(p.fecha_solicitada)}</>
+          ) : p.estado === "entregado" && p.entregado_en ? (
             <span className={(diasDesde(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
               {diasDesde(p.entregado_en) === 0 ? "Entregado hoy" : `Entregado hace ${diasDesde(p.entregado_en) === 1 ? "1 día" : `${diasDesde(p.entregado_en)} días`}`}
             </span>
-          ) : fechaACoordinar(p) ? (
-            <span className="font-semibold text-amber-800">A coordinar</span>
           ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
             <span className="font-semibold text-red-800">Lo antes posible</span>
           ) : (

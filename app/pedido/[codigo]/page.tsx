@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import Logo from "@/components/Logo";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
-import { cantidadItem, fechaACoordinar, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
+import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
 import { nombreTipoPedido, SEGUIMIENTO_ABIERTO, volquetesDe } from "@/lib/recambio";
 import { preciosPublicos } from "@/lib/tarifas";
@@ -29,6 +29,15 @@ const ESTADO_CLIENTE: Record<string, { titulo: string; texto: string; paso: numb
   retirado: { titulo: "Retirado", texto: "EKONO ya retiró el volquete. ¡Gracias por elegirnos!", paso: 4 },
   rechazado: { titulo: "No pudimos tomar el pedido", texto: "Escribinos por WhatsApp y vemos otra fecha u opción.", paso: 0 },
 };
+// Movimiento de suelo: sus propias etapas.
+const ESTADO_SUELO: Record<string, { titulo: string; texto: string; paso: number }> = {
+  para_llamar: { titulo: "Consulta recibida", texto: "EKONO te contacta para charlar el trabajo, el día y el presupuesto.", paso: 1 },
+  presupuestado: { titulo: "Presupuesto listo", texto: "Si te parece bien, escribinos y coordinamos el día.", paso: 2 },
+  agendado: { titulo: "Trabajo agendado", texto: "Ya tenemos el día reservado. Cualquier cambio, escribinos por WhatsApp.", paso: 3 },
+  terminado: { titulo: "Trabajo terminado", texto: "¡Gracias por elegir EKONO!", paso: 4 },
+  no_se_hizo: { titulo: "Consulta cerrada", texto: "Si querés retomarla, escribinos por WhatsApp.", paso: 0 },
+};
+const PASOS_SUELO = ["Consulta", "Presupuesto", "Agendado", "Terminado"];
 const PASOS = ["Recibido", "Aprobado", "Confirmado", "Entregado"];
 const PASOS_RETIRO = ["Recibido", "Aprobado", "Confirmado", "Retirado"];
 
@@ -56,12 +65,13 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
+    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, suelo_etapa, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
 
-  const consulta = fechaACoordinar(p); // movimiento de suelo: sin fecha elegida
+  const suelo = p.suelo_etapa as string | null; // movimiento de suelo: gestión aparte
+  const consulta = !!suelo && p.lo_antes_posible; // todavía sin día acordado
   // Propuesta de otra fecha (EKONO no tenía lugar el día pedido).
   const propuesta = p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta ? textoPropuesta(p.fecha_propuesta, p.horario_propuesto) : null;
   const estado =
@@ -71,8 +81,8 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         ? { titulo: "Aceptaste la nueva fecha", texto: "EKONO confirma el pedido y te avisa por WhatsApp.", paso: 1 }
         : propuesta && p.propuesta_respuesta === "otra"
           ? { titulo: "Pediste otra fecha", texto: "EKONO te escribe por WhatsApp para coordinar el día.", paso: 1 }
-          : consulta && p.estado === "pendiente_de_aprobacion"
-            ? { titulo: "Consulta recibida", texto: "EKONO te contacta para charlar el trabajo, el día y el presupuesto.", paso: 1 }
+          : suelo
+            ? (ESTADO_SUELO[suelo] ?? ESTADO_SUELO.para_llamar)
           : (ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion);
   const orden = (Array.isArray(p.ordenes_entrega) ? p.ordenes_entrega[0] : p.ordenes_entrega) as { numero: number } | null | undefined;
   const esperaPago = p.estado === "aprobado_pago_anticipado" && p.forma_pago === "transferencia";
@@ -83,7 +93,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
     a.creado_en.localeCompare(b.creado_en),
   );
   const titulo = "font-display text-xs font-extrabold uppercase tracking-widest text-verde";
-  const pasos = p.tipo === "retiro" ? PASOS_RETIRO : PASOS;
+  const pasos = suelo ? PASOS_SUELO : p.tipo === "retiro" ? PASOS_RETIRO : PASOS;
   const origen = (p.pedido_origen as unknown as { codigo_publico: string } | null)?.codigo_publico;
 
   // Recambio o retiro: solo con volquetes entregados y sin otro pedido de seguimiento en curso.
@@ -101,7 +111,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
   return (
     <div className="space-y-5">
       <div>
-        <p className={titulo}>{p.tipo === "nuevo" ? "Tu pedido" : `${nombreTipoPedido(p.tipo)} de volquete`}</p>
+        <p className={titulo}>{suelo ? "Movimiento de suelo" : p.tipo === "nuevo" ? "Tu pedido" : `${nombreTipoPedido(p.tipo)} de volquete`}</p>
         <h1 className="mt-1 font-display text-3xl font-black tracking-wide">{p.codigo_publico}</h1>
         {origen && (
           <p className="mt-1 text-sm text-suave">
@@ -149,9 +159,9 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           ))}
         </ul>
         <dl className="mt-2 space-y-1 border-t border-borde pt-3 text-[0.95rem]">
-          <div className="flex justify-between gap-4"><dt className="text-suave">{consulta ? "Fecha" : p.tipo === "retiro" ? "Retiro" : "Entrega"}</dt><dd className="font-semibold">{consulta ? "A coordinar" : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
-          <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{consulta ? "A coordinar" : (NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago)}</dd></div>
-          {total != null && p.estado !== "rechazado" && (
+          <div className="flex justify-between gap-4"><dt className="text-suave">{suelo ? "Fecha" : p.tipo === "retiro" ? "Retiro" : "Entrega"}</dt><dd className="font-semibold">{consulta ? "A coordinar" : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{suelo ? "A coordinar" : (NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago)}</dd></div>
+          {total != null && p.estado !== "rechazado" && suelo !== "para_llamar" && (
             <div className="flex justify-between gap-4"><dt className="font-bold">Total</dt><dd className="font-display text-lg font-extrabold text-verde">{pesos(total)}</dd></div>
           )}
         </dl>
@@ -190,7 +200,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
       {wapp && (
         <a
-          href={enlaceWhatsapp(wapp, `Hola EKONO, te escribo por el pedido ${p.codigo_publico}.`)}
+          href={enlaceWhatsapp(wapp, `Hola EKONO, te escribo por ${suelo ? "la consulta de movimiento de suelo" : "el pedido"} ${p.codigo_publico}.`)}
           target="_blank"
           rel="noreferrer"
           className="block w-full rounded-xl border border-borde bg-white py-3.5 text-center font-semibold"

@@ -49,6 +49,7 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
     // Aviso por email a EKONO. Si falla, el pedido igual queda guardado.
     const [y, m, d] = fecha.split("-").map(Number);
     await avisarPedidoNuevo({
+      suelo: consulta,
       id: pedidoId,
       codigo,
       servicio: nombreServicios(p.servicios),
