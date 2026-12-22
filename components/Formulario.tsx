@@ -2,6 +2,7 @@
 
 // Piezas de formulario compartidas por el pedido nuevo y el pedido de recambio/retiro.
 
+import { feriado, feriadosDelMes } from "@/lib/feriados";
 import { useState } from "react";
 import { IconoCalendario } from "@/components/Iconos";
 
@@ -79,11 +80,12 @@ function otroMes(ym: string, n: number) {
 }
 
 /**
- * Elegir el día de entrega con un calendario propio: los domingos (y los días pasados) no
+ * Elegir el día de entrega con un calendario propio: los domingos, los feriados (salvo
+ * `conFeriados`, en el panel: EKONO puede acordar trabajar ese día) y los días pasados no
  * se pueden tocar, y los sábados avisan que es solo por la mañana. Así nadie llega al final
  * del pedido con un día que no sirve.
  */
-export function InputFecha({ value, onChange, invalido }: { value: string; onChange: (v: string) => void; invalido: boolean }) {
+export function InputFecha({ value, onChange, invalido, conFeriados = false }: { value: string; onChange: (v: string) => void; invalido: boolean; conFeriados?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [hoy, setHoy] = useState("");
   const [mes, setMes] = useState("");
@@ -137,7 +139,8 @@ export function InputFecha({ value, onChange, invalido }: { value: string; onCha
               if (!iso) return <span key={i} />;
               const dow = i % 7; // 0 = lunes … 6 = domingo
               const domingo = dow === 6;
-              const bloqueado = iso < hoy || domingo;
+              const fer = feriado(iso);
+              const bloqueado = iso < hoy || domingo || (!!fer && !conFeriados);
               const elegido = iso === value;
               return (
                 <button
@@ -148,14 +151,14 @@ export function InputFecha({ value, onChange, invalido }: { value: string; onCha
                     onChange(iso);
                     setAbierto(false);
                   }}
-                  aria-label={`${fechaLarga(iso)}${domingo ? " (sin entregas)" : dow === 5 ? " (solo por la mañana)" : ""}`}
+                  aria-label={`${fechaLarga(iso)}${fer ? ` (feriado: ${fer})` : ""}${domingo || (fer && !conFeriados) ? " (sin entregas)" : dow === 5 ? " (solo por la mañana)" : ""}`}
                   aria-pressed={elegido}
                   className={`relative rounded-lg py-2 text-[0.95rem] ${
                     elegido
                       ? "bg-verde font-bold text-white"
                       : bloqueado
-                        ? `text-suave/40 ${domingo ? "line-through" : ""}`
-                        : "font-semibold hover:bg-sel"
+                        ? `text-suave/40 ${domingo || fer ? "line-through" : ""}`
+                        : `font-semibold hover:bg-sel ${fer ? "text-amber-700" : ""}`
                   }`}
                 >
                   {Number(iso.slice(8))}
@@ -164,7 +167,8 @@ export function InputFecha({ value, onChange, invalido }: { value: string; onCha
               );
             })}
           </div>
-          <p className="mt-2 text-xs text-suave">Los domingos no hay entregas. Los sábados, solo por la mañana.</p>
+          {feriadosDelMes(mes).length > 0 && <p className="mt-2 text-xs font-semibold text-amber-800">Feriado: {feriadosDelMes(mes).join(" · ")}</p>}
+          <p className="mt-2 text-xs text-suave">Los domingos{conFeriados ? "" : " y feriados"} no hay entregas. Los sábados, solo por la mañana.</p>
         </div>
       )}
     </div>

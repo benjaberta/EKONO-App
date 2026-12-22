@@ -5,6 +5,7 @@ import { hoyArgentina } from "@/lib/guardarPedido";
 import { camionDelDia, exigirChofer } from "@/lib/chofer";
 import { fechaCorta } from "@/lib/panel";
 import Paradas, { type ParadaChofer } from "./Paradas";
+import PorEnviar from "./PorEnviar";
 import RefrescarSolo from "./RefrescarSolo";
 import { urlBase } from "@/lib/url";
 import { salirChofer } from "./actions";
@@ -76,6 +77,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
   return (
     <div className="space-y-4">
       <RefrescarSolo />
+      <PorEnviar enHoja={paradas.filter((p) => p.estado === "entrega_confirmada").map((p) => p.id)} />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold uppercase">{ch.nombre}</h1>

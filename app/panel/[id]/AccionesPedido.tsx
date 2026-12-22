@@ -186,7 +186,7 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
             ) : (
               <div className="space-y-2 rounded-lg border border-borde p-3">
                 <p className="text-sm font-semibold">¿Qué día le podés llevar el pedido?</p>
-                <InputFecha value={nuevaFecha} onChange={setNuevaFecha} invalido={false} />
+                <InputFecha value={nuevaFecha} onChange={setNuevaFecha} invalido={false} conFeriados />
                 <select value={nuevoHorario} onChange={(e) => setNuevoHorario(e.target.value)} aria-label="Horario propuesto"
                   className="w-full rounded-lg border border-borde bg-white px-3 py-2 outline-none focus:border-verde">
                   {HORARIOS.map((h) => <option key={h.id} value={h.id}>{h.titulo}</option>)}

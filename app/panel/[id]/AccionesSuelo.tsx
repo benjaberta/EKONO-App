@@ -57,7 +57,7 @@ export default function AccionesSuelo({ pedido: p, detalle }: Props) {
   const campoFecha = (
     <div>
       <p className="mb-1 text-sm font-semibold">¿Qué día se hace?</p>
-      <InputFecha value={fecha} onChange={setFecha} invalido={false} />
+      <InputFecha value={fecha} onChange={setFecha} invalido={false} conFeriados />
     </div>
   );
 

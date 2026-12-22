@@ -1,5 +1,7 @@
 // Tipos y opciones del pedido. Se usa tanto en el cliente como en el servidor.
 
+import { feriado } from "@/lib/feriados";
+
 export type Servicio = "volquete" | "obrador" | "bano" | "tierra" | "movimiento";
 export type Carga = "basura" | "poda" | "tierra" | "escombro" | "otro";
 export type TipoTierra = "negra" | "colorada" | "mezcla";
@@ -216,8 +218,8 @@ const fueraDeRango = (n: number) => !Number.isInteger(n) || n < 1 || n > 50;
 export const MAX_MESES = 24;
 const mesesInvalidos = (n: number) => !Number.isInteger(n) || n < 1 || n > MAX_MESES;
 
-/** Valida un paso. Devuelve un mapa campo → mensaje (vacío si está todo bien). */
-export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string, string> {
+/** Valida un paso. Devuelve un mapa campo → mensaje (vacío si está todo bien). `conFeriados`: EKONO puede acordar un feriado. */
+export function validarPaso(paso: string, p: Pedido, hoy: string, conFeriados = false): Record<string, string> {
   const e: Record<string, string> = {};
   const tiene = (s: Servicio) => p.servicios.includes(s);
   if (paso === "servicio" && serviciosOrdenados(p.servicios).length === 0)
@@ -253,6 +255,7 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
     if (!p.fecha && !p.loAntesPosible) e.fecha = "Elegí una fecha de entrega.";
     else if (hoy && !p.loAntesPosible && p.fecha < hoy) e.fecha = "La fecha no puede ser anterior a hoy.";
     else if (!p.loAntesPosible && diaSemana(p.fecha) === 0) e.fecha = "Los domingos no hacemos entregas. Elegí otro día.";
+    else if (!conFeriados && !p.loAntesPosible && feriado(p.fecha)) e.fecha = `Ese día es feriado (${feriado(p.fecha)}) y no hacemos entregas. Elegí otro.`;
     else if (!p.loAntesPosible && diaSemana(p.fecha) === 6 && p.horario !== "manana") e.horario = "Los sábados entregamos solo por la mañana.";
   }
   if (paso === "fecha" || paso === "contacto") {

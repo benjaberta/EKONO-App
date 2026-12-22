@@ -1,6 +1,9 @@
 // Recambio (retirar el volquete lleno y dejar uno vacío) y retiro (solo llevárselo).
 // Se piden desde la página del pedido, sobre un pedido con volquetes entregados.
 
+import { feriado } from "@/lib/feriados";
+import { diaSemana } from "@/lib/pedido";
+
 export type TipoSeguimiento = "recambio" | "retiro";
 
 export type SolicitudRecambio = {
@@ -34,6 +37,8 @@ export function validarRecambio(s: SolicitudRecambio, max: number, hoy: string):
   if (!s.loAntesPosible) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(s.fecha)) return "Elegí el día.";
     if (hoy && s.fecha < hoy) return "La fecha no puede ser anterior a hoy.";
+    if (diaSemana(s.fecha) === 0) return "Los domingos no trabajamos. Elegí otro día.";
+    if (feriado(s.fecha)) return `Ese día es feriado (${feriado(s.fecha)}). Elegí otro.`;
   }
   if (s.comentario.length > 500) return "El comentario es muy largo.";
   return null;
