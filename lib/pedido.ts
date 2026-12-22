@@ -175,6 +175,9 @@ export const serviciosOrdenados = (lista: Servicio[]) => SERVICIOS.map((s) => s.
 export const nombreServicios = (lista: Servicio[]) => serviciosOrdenados(lista).map(nombreServicio).join(" + ");
 
 /** Todos los servicios piden algún dato extra (el obrador, los meses). */
+/** Solo movimiento de suelo: es una consulta, sin fecha ni pago. Se coordina todo por teléfono o WhatsApp. */
+export const soloSuelo = (lista: Servicio[]) => lista.length > 0 && lista.every((s) => s === "movimiento");
+
 export const necesitaDetalle = (lista: Servicio[]) => lista.length > 0;
 
 /** Lo que va a cargar el volquete ("escombro", o lo que escribió si eligió "otro"). */
@@ -251,7 +254,9 @@ export function validarPaso(paso: string, p: Pedido, hoy: string): Record<string
     else if (hoy && !p.loAntesPosible && p.fecha < hoy) e.fecha = "La fecha no puede ser anterior a hoy.";
     else if (!p.loAntesPosible && diaSemana(p.fecha) === 0) e.fecha = "Los domingos no hacemos entregas. Elegí otro día.";
     else if (!p.loAntesPosible && diaSemana(p.fecha) === 6 && p.horario !== "manana") e.horario = "Los sábados entregamos solo por la mañana.";
-    if (p.nombre.trim().length < 2) e.nombre = "Ingresá el nombre de quien recibe.";
+  }
+  if (paso === "fecha" || paso === "contacto") {
+    if (p.nombre.trim().length < 2) e.nombre = paso === "contacto" ? "Ingresá tu nombre." : "Ingresá el nombre de quien recibe.";
     const d = soloDigitos(p.whatsapp);
     if (d.length < 10 || d.length > 13) e.whatsapp = "Ingresá un número con característica, ej. 3564 15-123456.";
   }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { connection } from "next/server";
-import { agruparPorDia, cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
+import { agruparPorDia, cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaACoordinar, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
 import ActualizarSolo from "./ActualizarSolo";
@@ -265,6 +265,8 @@ function Tarjeta({ p, conEstado }: { p: Fila; conEstado: boolean }) {
             <span className={(diasDesde(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
               {diasDesde(p.entregado_en) === 0 ? "Entregado hoy" : `Entregado hace ${diasDesde(p.entregado_en) === 1 ? "1 día" : `${diasDesde(p.entregado_en)} días`}`}
             </span>
+          ) : fechaACoordinar(p) ? (
+            <span className="font-semibold text-amber-800">A coordinar</span>
           ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
             <span className="font-semibold text-red-800">Lo antes posible</span>
           ) : (

@@ -36,6 +36,7 @@ type PedidoPanel = {
   comprobante: boolean;
   urlCliente: string; // página donde el cliente ve el pedido y sube el comprobante
   loAntesPosible: boolean;
+  aCoordinar: boolean; // movimiento de suelo: sin fecha elegida
   // Otra fecha propuesta por falta de disponibilidad (y qué respondió el cliente).
   propuesta: { fecha: string; horario: string | null; respuesta: string | null } | null;
 };
@@ -48,6 +49,10 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
     const pedida = p.loAntesPosible ? "los próximos días" : `el ${fecha}`;
     return `${hola}! Te escribimos de EKONO por tu pedido ${p.codigo}. Para ${pedida} no tenemos disponibilidad, pero te lo podemos llevar el ${textoPropuesta(p.propuesta.fecha, p.propuesta.horario)}. ¿Te sirve? Confirmalo con un toque acá: ${p.urlCliente}`;
   }
+  if (p.aCoordinar && p.estado === "pendiente_de_aprobacion")
+    return `${hola}! Te escribimos de EKONO por tu consulta de movimiento de suelo (${p.codigo}). ¿Cuándo te queda bien que hablemos para coordinar el trabajo?`;
+  if (p.aCoordinar && p.estado === "entrega_confirmada")
+    return `${hola}! Tu trabajo de movimiento de suelo ${p.codigo} con EKONO está confirmado. Total: ${pesos(total)}. El día lo coordinamos por acá. Podés seguirlo en: ${p.urlCliente}`;
   switch (p.estado as Estado) {
     case "aprobado_pago_anticipado":
       return `${hola}! Tu pedido ${p.codigo} de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, transferí el total y subí el comprobante acá: ${p.urlCliente}`;

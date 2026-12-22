@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import Logo from "@/components/Logo";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
-import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
+import { cantidadItem, fechaACoordinar, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
 import { nombreTipoPedido, SEGUIMIENTO_ABIERTO, volquetesDe } from "@/lib/recambio";
 import { preciosPublicos } from "@/lib/tarifas";
@@ -61,6 +61,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
     .maybeSingle();
   if (!p) notFound();
 
+  const consulta = fechaACoordinar(p); // movimiento de suelo: sin fecha elegida
   // Propuesta de otra fecha (EKONO no tenía lugar el día pedido).
   const propuesta = p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta ? textoPropuesta(p.fecha_propuesta, p.horario_propuesto) : null;
   const estado =
@@ -70,6 +71,8 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         ? { titulo: "Aceptaste la nueva fecha", texto: "EKONO confirma el pedido y te avisa por WhatsApp.", paso: 1 }
         : propuesta && p.propuesta_respuesta === "otra"
           ? { titulo: "Pediste otra fecha", texto: "EKONO te escribe por WhatsApp para coordinar el día.", paso: 1 }
+          : consulta && p.estado === "pendiente_de_aprobacion"
+            ? { titulo: "Consulta recibida", texto: "EKONO te contacta para charlar el trabajo, el día y el presupuesto.", paso: 1 }
           : (ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion);
   const orden = (Array.isArray(p.ordenes_entrega) ? p.ordenes_entrega[0] : p.ordenes_entrega) as { numero: number } | null | undefined;
   const esperaPago = p.estado === "aprobado_pago_anticipado" && p.forma_pago === "transferencia";
@@ -146,8 +149,8 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           ))}
         </ul>
         <dl className="mt-2 space-y-1 border-t border-borde pt-3 text-[0.95rem]">
-          <div className="flex justify-between gap-4"><dt className="text-suave">{p.tipo === "retiro" ? "Retiro" : "Entrega"}</dt><dd className="font-semibold">{p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
-          <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-suave">{consulta ? "Fecha" : p.tipo === "retiro" ? "Retiro" : "Entrega"}</dt><dd className="font-semibold">{consulta ? "A coordinar" : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{consulta ? "A coordinar" : (NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago)}</dd></div>
           {total != null && p.estado !== "rechazado" && (
             <div className="flex justify-between gap-4"><dt className="font-bold">Total</dt><dd className="font-display text-lg font-extrabold text-verde">{pesos(total)}</dd></div>
           )}
