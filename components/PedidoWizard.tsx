@@ -268,7 +268,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           </p>
           {consulta ? (
             <p className="mt-4 text-suave">
-              Te contactamos al {p.whatsapp} para charlar el trabajo, el día y el presupuesto. Si querés adelantarlo, escribinos ahora.
+              Te contactamos al {p.whatsapp} para charlar el trabajo, el día y el presupuesto.
             </p>
           ) : (
           <p className="mt-4 text-suave">
@@ -276,6 +276,13 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             {!p.esSanFrancisco && <>, y el costo del traslado a {p.localidad.trim()}</>}, y te escribe por WhatsApp al {p.whatsapp}.
           </p>
           )}
+          {/* El aviso automático es solo por mail: que el cliente mande el WhatsApp es lo que más rápido ve EKONO. */}
+          <div className="mt-6 w-full rounded-2xl border-2 border-verde bg-sel p-5">
+          <p className="font-display text-lg font-extrabold uppercase text-verde">Último paso</p>
+          <p className="mt-1">
+            {consulta ? "Mandanos el mensaje por WhatsApp y lo coordinamos más rápido." : "Avisanos por WhatsApp y te respondemos más rápido."}{" "}
+            <strong>Ya está escrito: solo tocá enviar.</strong>
+          </p>
           <a
             href={enlaceWhatsapp(
               wapp,
@@ -285,10 +292,12 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             )}
             target="_blank"
             rel="noreferrer"
-            className="mt-8 w-full rounded-xl bg-verde py-4 font-display font-extrabold uppercase tracking-wide text-white"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-verde px-2 py-5 font-display font-extrabold uppercase text-white shadow-md"
           >
-            {consulta ? "Coordinar por WhatsApp" : "Avisar a EKONO por WhatsApp"}
+            <IconoWhatsapp className="h-5 w-5 shrink-0" />
+            {consulta ? "Coordinar por WhatsApp" : "Avisar por WhatsApp"}
           </a>
+          </div>
           <Link
             href={`/pedido/${envio.codigo}`}
             className="mt-3 w-full rounded-xl border-2 border-verde bg-white py-4 font-display font-extrabold uppercase tracking-wide text-verde"
