@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { NOMBRE_ITEM, NOMBRE_HORARIO, pesos, waCliente } from "@/lib/panel";
-import { ACCION, mapaParada, type Parada } from "@/lib/rutas";
+import { ACCION, mapaParada, type Parada, cobraEfectivo } from "@/lib/rutas";
 import { reportarProblema } from "./actions";
 import { agregarEnvio, descartarEnvio, type Envio, haySenal, reintentarEnvio, usePorEnviar } from "./cola";
 import { useEntregasNuevas } from "./nuevas";
@@ -32,7 +32,7 @@ export default function Paradas({ paradas, soloVer, fecha, base }: { paradas: Pa
       {nuevas.length > 0 && (
         <div role="status" className="flex items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
           <button type="button" onClick={() => document.getElementById(`entrega-${nuevas[0]}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} className="text-left font-bold">
-            🔔 Te {nuevas.length === 1 ? "sumaron 1 entrega nueva" : `sumaron ${nuevas.length} entregas nuevas`}
+            🔔 Te {nuevas.length === 1 ? "sumaron 1 parada nueva" : `sumaron ${nuevas.length} paradas nuevas`}
             <span className="block text-sm font-semibold text-verde underline">Ver</span>
           </button>
           <button type="button" onClick={marcarVistas} className="shrink-0 rounded-xl bg-verde px-4 py-2.5 text-sm font-bold text-white">
@@ -69,7 +69,7 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base }: { p: ParadaChofer; envio
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState("");
   const listo = hecha(p);
-  const efectivo = p.formaPago === "efectivo";
+  const efectivo = cobraEfectivo(p);
   const esRetiro = p.tipo === "retiro";
   const verbo = esRetiro ? "Retirado" : "Entregado";
   const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
@@ -135,14 +135,14 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base }: { p: ParadaChofer; envio
             </div>
           ) : efectivo ? (
             <div className="mt-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-amber-950">
-              <p className="text-xs font-extrabold uppercase tracking-widest">💵 Cobrar al entregar</p>
+              <p className="text-xs font-extrabold uppercase tracking-widest">💵 Cobrar al {esRetiro ? "retirar" : "entregar"}</p>
               <p className="font-display text-2xl font-extrabold">{p.total != null ? pesos(p.total) : "Preguntá el monto"}</p>
               <p className="text-xs font-semibold">en efectivo</p>
             </div>
           ) : (
             <div className="mt-2 rounded-xl border-2 border-emerald-300 bg-emerald-50 px-3 py-2 text-emerald-900">
               <p className="text-xs font-extrabold uppercase tracking-widest">✅ No cobrar</p>
-              <p className="text-sm font-semibold">{p.formaPago === "transferencia" ? "Paga por transferencia" : "Cuenta corriente"}</p>
+              <p className="text-sm font-semibold">{p.formaPago === "transferencia" ? "Paga por transferencia" : p.formaPago === "efectivo" ? "Sin cargo" : "Cuenta corriente"}</p>
             </div>
           )}
           {p.problema && !listo && <p className="mt-2 text-sm font-semibold text-red-700">Avisaste: {p.problema.replace(/^[^:]*:\s*/, "")}</p>}

@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { avisarPedidoNuevo } from "@/lib/aviso";
-import { codigoPublico } from "@/lib/codigo";
 import { NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
-import { cargaDe, nombreTipoPedido, SEGUIMIENTO_ABIERTO, type SolicitudRecambio, validarRecambio, volquetesDe } from "@/lib/recambio";
+import { cargaDe, nombreTipoPedido, type SolicitudRecambio, validarRecambio } from "@/lib/recambio";
+import { crearSeguimiento, estaAbierto, seguimientosDe, volquetesQueQuedan } from "@/lib/seguimiento";
 import { CODIGO_VALIDO } from "@/lib/url";
 
 type Resultado = { ok: true; codigo: string } | { ok: false; error: string };
@@ -30,7 +30,8 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
   if (!o || o.estado !== "entregado") return { ok: false, error: "Este pedido no tiene volquetes para recambiar o retirar." };
 
   const items = o.pedido_items as { servicio: string; descripcion: string; cantidad: number }[];
-  const max = volquetesDe(items);
+  const seguimientos = await seguimientosDe(o.id);
+  const max = volquetesQueQuedan(items, seguimientos);
   if (max < 1) return { ok: false, error: "Este pedido no tiene volquetes para recambiar o retirar." };
 
   const solicitud: SolicitudRecambio = {
@@ -44,71 +45,18 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
   if (error) return { ok: false, error };
 
   // Uno a la vez: si ya hay un recambio o retiro pendiente de este pedido, no se duplica.
-  const { data: abierto } = await db
-    .from("pedidos")
-    .select("codigo_publico")
-    .eq("pedido_origen_id", o.id)
-    .in("estado", SEGUIMIENTO_ABIERTO)
-    .limit(1)
-    .maybeSingle();
-  if (abierto) return { ok: false, error: `Ya pediste un recambio o retiro de este pedido (${abierto.codigo_publico}).` };
+  const abierto = seguimientos.find(estaAbierto);
+  if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de este pedido (${abierto.codigo_publico}).` };
 
   const recambio = solicitud.tipo === "recambio";
   const carga = cargaDe(items.find((i) => i.servicio === "volquete")?.descripcion ?? "");
   const fecha = solicitud.loAntesPosible ? hoyAR() : solicitud.fecha;
-  const item = {
-    servicio: recambio ? "volquete" : "retiro_volquete",
-    descripcion: [recambio ? `Recambio de volquete${carga ? ` — ${carga}` : ""}` : "Retiro de volquete", solicitud.comentario.slice(0, 500)]
-      .filter(Boolean)
-      .join(" · "),
-    cantidad: solicitud.cantidad,
-    meses: null,
-    es_evento: false,
-  };
+  const descripcion = [recambio ? `Recambio de volquete${carga ? ` — ${carga}` : ""}` : "Retiro de volquete", solicitud.comentario.slice(0, 500)]
+    .filter(Boolean)
+    .join(" · ");
 
   try {
-    let id: string | null = null;
-    let codigo = "";
-    for (let intento = 0; intento < 3 && !id; intento++) {
-      codigo = codigoPublico();
-      const { data, error: e } = await db
-        .from("pedidos")
-        .insert({
-          codigo_publico: codigo,
-          tipo: solicitud.tipo,
-          pedido_origen_id: o.id,
-          tipo_cliente: o.tipo_cliente,
-          razon_social: o.razon_social,
-          cuit: o.cuit,
-          empresa_id: o.empresa_id,
-          direccion: o.direccion,
-          indicaciones: o.indicaciones,
-          es_en_san_francisco: o.es_en_san_francisco,
-          localidad: o.localidad,
-          ubicacion_volquete: o.ubicacion_volquete,
-          latitud: o.latitud,
-          longitud: o.longitud,
-          fecha_solicitada: fecha,
-          lo_antes_posible: solicitud.loAntesPosible,
-          horario: "todo",
-          nombre_recibe: o.nombre_recibe,
-          whatsapp: o.whatsapp,
-          forma_pago: o.forma_pago,
-          tiene_tierra: false,
-          tiene_a_confirmar: false,
-        })
-        .select("id")
-        .single();
-      if (!e) id = data.id as string;
-      else if (e.code !== "23505") throw new Error(e.message);
-    }
-    if (!id) throw new Error("No se pudo generar un código único");
-
-    const { error: errItem } = await db.from("pedido_items").insert({ ...item, pedido_id: id });
-    if (errItem) {
-      await db.from("pedidos").delete().eq("id", id);
-      throw new Error(errItem.message);
-    }
+    const { id, codigo } = await crearSeguimiento(o, { tipo: solicitud.tipo, cantidad: solicitud.cantidad, fecha, loAntesPosible: solicitud.loAntesPosible, descripcion });
 
     const empresa = o.tipo_cliente === "industrial";
     const [y, m, d] = fecha.split("-").map(Number);

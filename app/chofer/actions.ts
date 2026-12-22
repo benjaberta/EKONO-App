@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { aplicarEstado } from "@/lib/estados";
 import { hoyArgentina } from "@/lib/guardarPedido";
 import { pesos } from "@/lib/panel";
+import { cobraEfectivo } from "@/lib/rutas";
 import { numeroOrden, type DatosOrden } from "@/lib/orden";
 import { COOKIE_CHOFER, camionDelDia, choferPorCodigo, exigirChofer, normalizarCodigo, opcionesCookie } from "@/lib/chofer";
 
@@ -40,7 +41,7 @@ async function paradaPropia(pedidoId: string, hecha?: Date) {
   const hoy = hoyArgentina();
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, estado, tipo, camion_id, ruta_fecha, forma_pago, hecho_por_chofer_id")
+    .select("id, codigo_publico, estado, tipo, camion_id, ruta_fecha, forma_pago, total_estimado, hecho_por_chofer_id")
     .eq("id", pedidoId)
     .maybeSingle();
   // Ya la había marcado este chofer (se perdió la respuesta y el celular la mandó de nuevo).
@@ -79,7 +80,7 @@ export async function marcarHecha(pedidoId: string, cobrado: number | null, orde
 
   const db = supabaseAdmin();
   const nuevo = p.tipo === "retiro" ? "retirado" : "entregado";
-  const cobro = p.forma_pago !== "efectivo" ? "" : monto != null ? ` · cobró ${pesos(monto)} en efectivo` : " · no cobró";
+  const cobro = !cobraEfectivo({ formaPago: p.forma_pago, total: p.total_estimado }) ? "" : monto != null ? ` · cobró ${pesos(monto)} en efectivo` : " · no cobró";
   const extra = { hecho_por_chofer_id: ch.id, cobrado_monto: monto, cobrado_en: monto != null ? hecha.toISOString() : null, problema: null, problema_en: null, ...(p.tipo === "retiro" ? {} : { entregado_en: hecha.toISOString() }) };
 
   if (p.tipo === "retiro") {

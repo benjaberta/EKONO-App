@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { esEstado, type Estado } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
+import { seguimientosDe, volquetesLevantados } from "@/lib/seguimiento";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 
@@ -47,22 +48,24 @@ export async function aplicarEstado(pedidoId: string, nuevo: Estado, motivo?: st
 
   // Recambio entregado o retiro hecho: los volquetes del pedido original ya no están en la calle.
   const hecho = (pedido.tipo === "recambio" && nuevo === "entregado") || (pedido.tipo === "retiro" && nuevo === "retirado");
-  if (hecho && pedido.pedido_origen_id) await retirarOrigen(pedido.pedido_origen_id, pedidoId, pedido.tipo, pedido.pedido_items);
+  if (hecho && pedido.pedido_origen_id) await retirarOrigen(pedido.pedido_origen_id, pedidoId, pedido.tipo);
 
   return { ok: true };
 }
 
 /**
- * Marca como retirado el pedido original de un recambio o retiro, si este cubrió todos sus
+ * Marca como retirado el pedido original de un recambio o retiro, si ya se levantaron todos sus
  * volquetes. Si fue parcial (ej. 1 de 3), el original queda en obra con una nota en el historial.
  */
-async function retirarOrigen(origenId: string, pedidoId: string, tipo: string, items: { servicio: string; cantidad: number }[]) {
+async function retirarOrigen(origenId: string, pedidoId: string, tipo: string) {
   const db = supabaseAdmin();
   const { data: o } = await db.from("pedidos").select("estado, pedido_items(servicio, cantidad)").eq("id", origenId).single();
   if (!o || o.estado !== "entregado") return;
-  const { data: hijo } = await db.from("pedidos").select("codigo_publico").eq("id", pedidoId).single();
+  const seguimientos = await seguimientosDe(origenId);
+  const hijo = seguimientos.find((s) => s.id === pedidoId);
 
-  const cubiertos = items.filter((i) => i.servicio === "volquete" || i.servicio === "retiro_volquete").reduce((n, i) => n + i.cantidad, 0);
+  // Suma también los retiros parciales anteriores (1 de 3 y después 2 de 3 = todo retirado).
+  const cubiertos = volquetesLevantados(seguimientos);
   const total = volquetesDe(o.pedido_items);
   // Si el pedido también tiene obrador o baño, esos siguen en obra: no se cierra hasta retirarlos.
   const quedanOtros = o.pedido_items.some((i: { servicio: string }) => i.servicio === "obrador" || i.servicio === "bano");

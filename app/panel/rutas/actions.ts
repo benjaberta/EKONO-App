@@ -6,6 +6,9 @@ import { exigirSesion } from "@/lib/sesion";
 import { soloDigitos } from "@/lib/pedido";
 import { codigoLegible, codigoNuevo, hashAcceso } from "@/lib/chofer";
 import { urlBase } from "@/lib/url";
+import { aplicarEstado } from "@/lib/estados";
+import { hoyArgentina } from "@/lib/guardarPedido";
+import { crearSeguimiento, estaAbierto, seguimientosDe, volquetesQueQuedan } from "@/lib/seguimiento";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -87,11 +90,8 @@ export async function guardarDotacion(fecha: string, camionId: string, choferIds
 
 /* ---------- Asignar y ordenar pedidos ---------- */
 
-export async function asignarPedido(pedidoId: string, camionId: string, fecha: string): Promise<Resultado> {
-  await exigirSesion();
-  if (!UUID.test(pedidoId) || !UUID.test(camionId) || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
-  const db = supabaseAdmin();
-  const { data: ultimo } = await db
+async function proximoOrden(camionId: string, fecha: string) {
+  const { data } = await supabaseAdmin()
     .from("pedidos")
     .select("ruta_orden")
     .eq("camion_id", camionId)
@@ -99,10 +99,61 @@ export async function asignarPedido(pedidoId: string, camionId: string, fecha: s
     .order("ruta_orden", { ascending: false })
     .limit(1)
     .maybeSingle();
+  return (data?.ruta_orden ?? 0) + 1;
+}
+
+/**
+ * La oficina programa el retiro de los volquetes de un pedido entregado y lo pone en la hoja de un
+ * camión, todo en un toque. Va sin cargo; si se cobra, el precio se cambia en el pedido del retiro.
+ */
+export async function programarRetiro(origenId: string, camionId: string, fecha: string, cantidad: number): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(origenId) || !UUID.test(camionId) || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
+  if (fecha < hoyArgentina()) return { ok: false, error: "Ese día ya pasó. Elegí hoy o un día que viene." };
+  const db = supabaseAdmin();
+  const { data: o } = await db.from("pedidos").select("*, pedido_items(servicio, cantidad)").eq("id", origenId).maybeSingle();
+  if (!o || o.estado !== "entregado" || o.suelo_etapa) return { ok: false, error: "Ese pedido no tiene volquetes en obra." };
+  try {
+    const seguimientos = await seguimientosDe(o.id);
+    const abierto = seguimientos.find(estaAbierto);
+    if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de ese pedido (${abierto.codigo_publico}).` };
+    const quedan = volquetesQueQuedan(o.pedido_items, seguimientos);
+    if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > quedan) return { ok: false, error: "Revisá cuántos volquetes hay que retirar." };
+
+    const { id } = await crearSeguimiento(
+      o,
+      { tipo: "retiro", cantidad, fecha, loAntesPosible: false, descripcion: "Retiro de volquete", precio: 0 },
+      { estado: "entrega_confirmada", visto_en: new Date().toISOString(), camion_id: camionId, ruta_fecha: fecha, ruta_orden: await proximoOrden(camionId, fecha) },
+    );
+    await db.from("cambios_estado_pedido").insert({ pedido_id: id, estado_anterior: null, estado_nuevo: "entrega_confirmada", motivo: "Retiro programado por la oficina" });
+  } catch (e) {
+    console.error("programarRetiro:", e instanceof Error ? e.message : e);
+    return { ok: false, error: "No se pudo programar el retiro. Probá de nuevo." };
+  }
+  revalidatePath(`/panel/${origenId}`);
+  return listo();
+}
+
+/** Un retiro que al final no va: el volquete sigue en obra y se puede volver a programar. */
+export async function cancelarRetiro(pedidoId: string): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(pedidoId)) return { ok: false, error: "Datos inválidos." };
+  const db = supabaseAdmin();
+  const { data: p } = await db.from("pedidos").select("tipo, estado").eq("id", pedidoId).maybeSingle();
+  if (p?.tipo !== "retiro" || p.estado !== "entrega_confirmada") return { ok: false, error: "Ese retiro ya no se puede cancelar." };
+  const r = await aplicarEstado(pedidoId, "rechazado", "Retiro cancelado por la oficina: el volquete sigue en obra", { camion_id: null, ruta_fecha: null, ruta_orden: null });
+  return r.ok ? listo() : r;
+}
+
+export async function asignarPedido(pedidoId: string, camionId: string, fecha: string): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(pedidoId) || !UUID.test(camionId) || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
+  const db = supabaseAdmin();
+  const orden = await proximoOrden(camionId, fecha);
   const { error } = await db
     .from("pedidos")
     // Se intenta de nuevo: el "No se pudo" anterior queda en el historial, no en la hoja nueva.
-    .update({ camion_id: camionId, ruta_fecha: fecha, ruta_orden: (ultimo?.ruta_orden ?? 0) + 1, problema: null, problema_en: null })
+    .update({ camion_id: camionId, ruta_fecha: fecha, ruta_orden: orden, problema: null, problema_en: null })
     .eq("id", pedidoId)
     .not("estado", "in", "(rechazado,pendiente_de_aprobacion)");
   if (error) return { ok: false, error: "No se pudo asignar el pedido." };
