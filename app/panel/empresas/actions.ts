@@ -6,8 +6,9 @@ import { exigirSesion } from "@/lib/sesion";
 import { codigoLegible, codigoNuevo } from "@/lib/chofer";
 import { hashAccesoEmpresa } from "@/lib/portal";
 import { urlBase } from "@/lib/url";
-import { esPeriodo, ITEMS_TARIFA, lineasValidas, totalDe } from "@/lib/cuenta";
+import { esPeriodo, lineasValidas, totalDe } from "@/lib/cuenta";
 import { lineasDelMes } from "@/lib/cuentaServidor";
+import { cambiarTarifas } from "@/lib/guardarTarifas";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -96,29 +97,9 @@ export async function nuevoAccesoEmpresa(id: string): Promise<{ ok: true; url: s
 export async function guardarTarifas(empresaId: string, precios: Record<string, string>): Promise<Resultado> {
   await exigirSesion();
   if (!UUID.test(empresaId)) return { ok: false, error: "Datos inválidos." };
-  const db = supabaseAdmin();
-  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Cordoba" }).format(new Date());
-  const ayer = new Date(Date.parse(hoy) - 86_400_000).toISOString().slice(0, 10);
-  const { data: actuales } = await db.from("tarifas").select("id, item, precio_unitario, vigente_desde").eq("empresa_id", empresaId).is("vigente_hasta", null);
-  for (const t of ITEMS_TARIFA) {
-    const crudo = String(precios[t.item] ?? "").replace(/\D/g, "");
-    const nuevo = crudo ? Number(crudo) : null;
-    if (nuevo != null && (nuevo <= 0 || nuevo > 1e9)) return { ok: false, error: "Revisá los precios." };
-    const actual = (actuales ?? []).find((a) => a.item === t.item);
-    if (actual && nuevo != null && Number(actual.precio_unitario) === nuevo) continue;
-    if (!actual && nuevo == null) continue;
-    if (actual) {
-      // Si se cargó hoy se corrige; si no, se cierra y queda en el historial.
-      if (actual.vigente_desde === hoy) await db.from("tarifas").delete().eq("id", actual.id);
-      else await db.from("tarifas").update({ vigente_hasta: ayer }).eq("id", actual.id);
-    }
-    if (nuevo != null) {
-      const { error } = await db.from("tarifas").insert({ tipo_cliente: "industrial", empresa_id: empresaId, item: t.item, precio_unitario: nuevo, unidad: t.unidad, vigente_desde: hoy });
-      if (error) return { ok: false, error: "No se pudo guardar la tarifa." };
-    }
-  }
+  const r = await cambiarTarifas(empresaId, precios);
   refrescar(empresaId);
-  return { ok: true };
+  return r;
 }
 
 /* ---------- Resúmenes de cuenta ---------- */
