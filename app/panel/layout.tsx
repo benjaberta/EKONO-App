@@ -31,12 +31,13 @@ export default function PanelLayout({ children }: LayoutProps<"/panel">) {
             <Logo className="h-9 w-auto" />
             <span className="hidden font-display text-sm font-extrabold uppercase tracking-widest text-white/85 sm:inline">Panel</span>
           </Link>
-          <nav aria-label="Secciones del panel" className="-mx-1.5 flex w-full items-center justify-between whitespace-nowrap text-[13px] font-semibold sm:mx-0 sm:w-auto sm:justify-end sm:gap-1 sm:text-sm">
-            <Link href="/panel" className="rounded-lg px-1.5 py-2 hover:bg-white/10 sm:px-3">Pedidos</Link>
-            <Link href="/panel/rutas" className="rounded-lg px-1.5 py-2 hover:bg-white/10 sm:px-3"><span className="sm:hidden">Rutas</span><span className="hidden sm:inline">Hojas de ruta</span></Link>
-            <Link href="/panel/obradores" className="rounded-lg px-1.5 py-2 hover:bg-white/10 sm:px-3">Obradores</Link>
-            <Link href="/panel/empresas" className="rounded-lg px-1.5 py-2 hover:bg-white/10 sm:px-3">Empresas</Link>
-            <Link href="/panel/flota" className="rounded-lg px-1.5 py-2 hover:bg-white/10 sm:px-3">Flota</Link>
+          <nav aria-label="Secciones del panel" className="-mx-1 flex w-full items-center justify-between whitespace-nowrap text-xs font-semibold sm:mx-0 sm:w-auto sm:justify-end sm:gap-1 sm:text-sm">
+            <Link href="/panel" className="rounded-lg px-1 py-2 hover:bg-white/10 sm:px-3">Pedidos</Link>
+            <Link href="/panel/rutas" className="rounded-lg px-1 py-2 hover:bg-white/10 sm:px-3"><span className="sm:hidden">Rutas</span><span className="hidden sm:inline">Hojas de ruta</span></Link>
+            <Link href="/panel/obradores" className="rounded-lg px-1 py-2 hover:bg-white/10 sm:px-3">Obradores</Link>
+            <Link href="/panel/empresas" className="rounded-lg px-1 py-2 hover:bg-white/10 sm:px-3">Empresas</Link>
+            <Link href="/panel/precios" className="rounded-lg px-1 py-2 hover:bg-white/10 sm:px-3">Precios</Link>
+            <Link href="/panel/flota" className="rounded-lg px-1 py-2 hover:bg-white/10 sm:px-3">Flota</Link>
           </nav>
         </div>
       </header>

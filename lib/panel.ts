@@ -73,7 +73,13 @@ export function waCliente(n: string) {
 const ZONA = "America/Argentina/Cordoba";
 
 /** Fecha de hoy en Argentina, "AAAA-MM-DD" (el servidor puede estar en otra zona horaria). */
-export const hoyAR = () => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
+/** Movimiento de suelo pedido por la web: no eligen fecha, se coordina con el cliente. */
+export const fechaACoordinar = (p: { lo_antes_posible: boolean | null; pedido_items: { servicio: string }[] }) =>
+  !!p.lo_antes_posible && p.pedido_items.length > 0 && p.pedido_items.every((i) => i.servicio === "movimiento_suelo");
+
+/** Día (AAAA-MM-DD) en Argentina de un momento guardado con hora. */
+export const diaAR = (momento: string | Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date(momento));
+export const hoyAR = () => diaAR(new Date());
 
 export const esDia = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
 

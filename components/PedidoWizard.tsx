@@ -37,10 +37,12 @@ import {
   PROHIBIDOS,
   TRABAJOS_SUELO,
   MAX_M2,
+  nombreTrabajoSuelo,
+  soloSuelo,
 } from "@/lib/pedido";
 
 type Props = { tel: string; wapp: string; precios?: PreciosPublicos; pie?: React.ReactNode };
-type PasoId = "servicio" | "detalle" | "direccion" | "fecha" | "pago" | "resumen";
+type PasoId = "servicio" | "detalle" | "direccion" | "fecha" | "pago" | "resumen" | "contacto";
 
 
 // Datos que se recuerdan en el celular para el próximo pedido (nunca salen del dispositivo).
@@ -70,6 +72,7 @@ function leerUltimo(): Pedido | null {
     const crudo = JSON.parse(localStorage.getItem(CLAVE_ULTIMO) ?? "null");
     if (!crudo || typeof crudo !== "object") return null;
     if (!Array.isArray(crudo.servicios) || !crudo.servicios.length || !crudo.servicios.every((x: unknown) => typeof x === "string" && IDS_SERVICIO.has(x))) return null;
+    if (soloSuelo(crudo.servicios)) return null; // una consulta de suelo no se repite
     if (typeof crudo.calle !== "string" || !crudo.calle.trim()) return null;
     const r: Record<string, unknown> = { ...pedidoVacio };
     for (const k of Object.keys(pedidoVacio) as (keyof Pedido)[]) {
@@ -115,7 +118,7 @@ function guardarRecordados(p: Pedido) {
   try {
     const nueva: Direccion = { calle: p.calle, esSanFrancisco: p.esSanFrancisco, localidad: p.localidad, indicaciones: p.indicaciones, latitud: p.latitud, longitud: p.longitud };
     localStorage.setItem(CLAVE_DIRECCIONES, JSON.stringify([nueva, ...leerDirecciones().filter((d) => !mismaDireccion(d, p))].slice(0, MAX_DIRECCIONES)));
-    localStorage.setItem(CLAVE_ULTIMO, JSON.stringify(Object.fromEntries(Object.entries(p).filter(([k]) => !SIN_REPETIR.has(k as keyof Pedido)))));
+    if (!soloSuelo(p.servicios)) localStorage.setItem(CLAVE_ULTIMO, JSON.stringify(Object.fromEntries(Object.entries(p).filter(([k]) => !SIN_REPETIR.has(k as keyof Pedido)))));
     localStorage.setItem(CLAVE_DATOS, JSON.stringify(Object.fromEntries(CAMPOS_RECORDADOS.map((k) => [k, p[k]]))));
   } catch {
     // Sin almacenamiento (modo privado): no pasa nada.
@@ -166,8 +169,11 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
   const pasos = useMemo<PasoId[]>(
     () =>
+      // Movimiento de suelo: los datos del trabajo y directo al contacto.
+      soloSuelo(p.servicios)
+        ? ["servicio", "detalle", "direccion", "contacto"]
       // Sin nada elegido todavía, mostramos 6 pasos (el caso más común).
-      p.servicios.length === 0 || necesitaDetalle(p.servicios)
+      : p.servicios.length === 0 || necesitaDetalle(p.servicios)
         ? ["servicio", "detalle", "direccion", "fecha", "pago", "resumen"]
         : ["servicio", "direccion", "fecha", "pago", "resumen"],
     [p.servicios],
@@ -214,7 +220,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
     const e = validarPaso(paso, p, hoyAR());
     setErrores(e);
     if (Object.keys(e).length) return;
-    if (paso === "resumen") {
+    if (paso === "resumen" || paso === "contacto") {
       startTransition(async () => {
         const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok) guardarRecordados(p);
@@ -244,6 +250,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const telHref = tel ? `tel:${tel}` : "";
   const wappHref = enlaceWhatsapp(wapp, "Hola EKONO, quiero hacer un pedido.");
 
+  const consulta = soloSuelo(p.servicios);
+
   if (envio?.ok) {
     return (
       <Marco telHref={telHref} wappHref={wappHref} progreso={pasos.length} total={pasos.length} pie={pie}>
@@ -252,37 +260,47 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             ✓
           </div>
           <h1 ref={tituloRef} tabIndex={-1} className="font-display text-2xl font-black uppercase tracking-tight outline-none">
-            ¡Recibimos tu pedido!
+            {consulta ? "¡Recibimos tu consulta!" : "¡Recibimos tu pedido!"}
           </h1>
           <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
             Código: <strong className="tracking-wider">{envio.codigo}</strong>
           </p>
+          {consulta ? (
+            <p className="mt-4 text-suave">
+              Te contactamos al {p.whatsapp} para charlar el trabajo, el día y el presupuesto. Si querés adelantarlo, escribinos ahora.
+            </p>
+          ) : (
           <p className="mt-4 text-suave">
             Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio
             {!p.esSanFrancisco && <>, y el costo del traslado a {p.localidad.trim()}</>}, y te escribe por WhatsApp al {p.whatsapp}.
           </p>
+          )}
           <a
             href={enlaceWhatsapp(
               wapp,
-              `Hola EKONO, acabo de hacer el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
+              consulta
+                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo (${envio.codigo}): ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
+                : `Hola EKONO, acabo de hacer el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
             )}
             target="_blank"
             rel="noreferrer"
             className="mt-8 w-full rounded-xl bg-verde py-4 font-display font-extrabold uppercase tracking-wide text-white"
           >
-            Avisar a EKONO por WhatsApp
+            {consulta ? "Coordinar por WhatsApp" : "Avisar a EKONO por WhatsApp"}
           </a>
           <Link
             href={`/pedido/${envio.codigo}`}
             className="mt-3 w-full rounded-xl border-2 border-verde bg-white py-4 font-display font-extrabold uppercase tracking-wide text-verde"
           >
-            Seguir mi pedido
+            {consulta ? "Ver mi consulta" : "Seguir mi pedido"}
           </Link>
           <p className="mt-2 text-sm text-suave">
             {p.pago === "transferencia"
               ? "Guardá ese enlace: cuando EKONO apruebe el pedido, ahí subís el comprobante de la transferencia."
-              : "Guardá ese enlace para ver cómo va tu pedido."}
+              : "Guardá ese enlace para ver cómo va."}
           </p>
+          {!consulta && (
+          <>
           <button
             type="button"
             onClick={() => {
@@ -299,6 +317,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             + Lo mismo en otra dirección
           </button>
           <p className="mt-1 text-sm text-suave">Para otra obra: mismo servicio, día y datos; solo cargás la dirección.</p>
+          </>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -444,7 +464,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
                   value={p.sueloDetalle} onChange={(e) => set("sueloDetalle", e.target.value)} />
               </Campo>
               <Aviso>
-                <strong>Te llamamos para coordinar.</strong> Con estos datos EKONO te contacta al número que dejes, charlan los detalles del trabajo y te pasa el presupuesto.
+                <strong>Lo coordinamos charlando.</strong> Con estos datos EKONO te contacta, ven los detalles del trabajo y te pasa el presupuesto.
               </Aviso>
             </Bloque>
           )}
@@ -694,6 +714,29 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
         </Seccion>
       )}
 
+      {paso === "contacto" && (
+        <Seccion titulo="¿Con quién hablamos?" sub="Estos trabajos se coordinan charlando. Dejanos tu contacto y vemos juntos los detalles, el día y el presupuesto." tituloRef={tituloRef}>
+          <Campo id="nombre" etiqueta="Tu nombre" error={errores.nombre}>
+            <input id="nombre" className={inputCls(errores.nombre)} placeholder="Nombre y apellido" autoComplete="name"
+              value={p.nombre} onChange={(e) => set("nombre", e.target.value)} />
+          </Campo>
+          <Campo id="whatsapp" etiqueta="Número de WhatsApp" error={errores.whatsapp}>
+            <input id="whatsapp" type="tel" inputMode="tel" className={inputCls(errores.whatsapp)} placeholder="Con característica, ej. 3564 15-123456"
+              autoComplete="tel-national" value={p.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} />
+          </Campo>
+          {/* Campo trampa: invisible para las personas y fuera del orden del teclado. */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label htmlFor="sitio_web">No completar este campo</label>
+            <input ref={trampa} id="sitio_web" name="sitio_web" type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+          </div>
+          {envio && !envio.ok && (
+            <p role="alert" className="rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error">
+              {envio.msg}
+            </p>
+          )}
+        </Seccion>
+      )}
+
       <div className="mt-auto flex gap-3 pt-8">
         {idx > 0 && (
           <button type="button" onClick={volver} className="flex items-center gap-2 rounded-xl border border-borde bg-white px-5 py-4 font-semibold hover:border-verde/50">
@@ -707,7 +750,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           disabled={enviando}
           className="flex-1 rounded-xl bg-verde py-4 font-display font-extrabold uppercase tracking-wide text-white transition hover:bg-verde-osc disabled:opacity-60"
         >
-          {paso === "resumen" ? (enviando ? "Enviando…" : "Enviar pedido") : "Continuar"}
+          {enviando ? "Enviando…" : paso === "resumen" ? "Enviar pedido" : paso === "contacto" ? "Enviar consulta" : "Continuar"}
         </button>
       </div>
 

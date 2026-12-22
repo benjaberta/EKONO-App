@@ -1,6 +1,6 @@
 "use server";
 
-import { type Pedido, validarPaso, soloDigitos, avisoFinde, lugarFindeAvisar, nombreLugarFinde, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido } from "@/lib/pedido";
+import { type Pedido, validarPaso, soloDigitos, avisoFinde, lugarFindeAvisar, nombreLugarFinde, necesitaDetalle, nombreServicios, nombreHorario, nombrePago, lineasPedido, soloSuelo } from "@/lib/pedido";
 import { avisarPedidoNuevo } from "@/lib/aviso";
 import { hoyArgentina, insertarPedido } from "@/lib/guardarPedido";
 import { type ControlEnvio, demasiadoRapido, esProgramaAutomatico, huellaConexion, limitePorHora } from "@/lib/antispam";
@@ -9,19 +9,28 @@ import { codigoPublico } from "@/lib/codigo";
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
 
 const PASOS = ["servicio", "detalle", "direccion", "fecha", "pago"];
+// Movimiento de suelo: solo los datos del trabajo y el contacto.
+const PASOS_SUELO = ["servicio", "detalle", "direccion", "contacto"];
 const ERROR_GENERICO = "No pudimos guardar el pedido. Probá de nuevo o escribinos por WhatsApp.";
 
 export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Promise<ResultadoPedido> {
   // Campo trampa completo: es un programa. Se le responde como si nada, sin guardar ni avisar.
   if (esProgramaAutomatico(control)) return { ok: true, codigo: codigoPublico() };
-  if (demasiadoRapido(control)) return { ok: false, error: "Revisá los datos un momento y volvé a tocar Enviar pedido." };
+  if (demasiadoRapido(control)) return { ok: false, error: "Revisá los datos un momento y volvé a tocar Enviar." };
 
   // Desde la app se pide de a un volquete (varios se cargan desde el panel).
   const p: Pedido = { ...entrada, volquetesCantidad: 1 };
   // Particulares: se paga en efectivo al recibir (otra forma se coordina por WhatsApp).
   if (p.tipoCliente !== "empresa") p.pago = "efectivo";
+  const consulta = Array.isArray(p.servicios) && soloSuelo(p.servicios);
+  if (consulta) {
+    // Sin fecha ni pago: se coordina hablando. "Lo antes posible" guarda la fecha de hoy.
+    Object.assign(p, { loAntesPosible: true, fecha: "", horario: "todo", lugarFinde: null });
+    // No pasa por el paso de pago: si los datos de empresa recordados no están completos, va como particular.
+    if (Object.keys(validarPaso("pago", p, hoyArgentina())).length) Object.assign(p, { tipoCliente: "particular", pago: "efectivo" });
+  }
   // Validación en el servidor: nunca confiar solo en el navegador.
-  for (const paso of PASOS) {
+  for (const paso of consulta ? PASOS_SUELO : PASOS) {
     if (paso === "detalle" && !necesitaDetalle(p.servicios)) continue;
     // Con la fecha de hoy en Argentina: sin fechas pasadas, domingos ni el finde en la calle sin lugar elegido.
     const errores = validarPaso(paso, p, hoyArgentina());
@@ -49,14 +58,14 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
       cuit: empresa ? soloDigitos(p.cuit) : undefined,
       direccion: `${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}`,
       indicaciones: p.indicaciones.trim() || undefined,
-      fecha: p.loAntesPosible
+      fecha: consulta ? "A coordinar" : p.loAntesPosible
         ? "Lo antes posible"
         : new Date(y, m - 1, d).toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }),
       mapa: hayPunto ? `https://www.google.com/maps/search/?api=1&query=${p.latitud},${p.longitud}` : undefined,
-      horario: nombreHorario(p.horario).toLowerCase(),
+      horario: consulta ? "llamar al cliente" : nombreHorario(p.horario).toLowerCase(),
       recibe: p.nombre.trim(),
       whatsapp: p.whatsapp.trim(),
-      pago: nombrePago(p.pago),
+      pago: consulta ? "A coordinar" : nombrePago(p.pago),
       fueraDeSF: p.esSanFrancisco ? undefined : p.localidad.trim(),
       finde: avisoFinde(p) && lugarFindeAvisar(p.lugarFinde) ? nombreLugarFinde(p.lugarFinde) : undefined,
     });

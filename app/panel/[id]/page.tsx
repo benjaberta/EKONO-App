@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { diasDesde, estadoInfo, pesos, fechaACoordinar, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
@@ -148,7 +148,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           <section className="rounded-xl border border-borde bg-white p-4">
             <h2 className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega</h2>
             <dl className="mt-1 divide-y divide-borde text-[0.95rem]">
-              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{p.lo_antes_posible && <span className="mr-1.5 rounded bg-red-100 px-1.5 text-xs font-bold text-red-900">LO ANTES POSIBLE</span>}{p.lo_antes_posible ? `pedido el ${fechaCorta(p.fecha_solicitada)}` : fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</dd></div>
+              <div className={fila}><dt className="text-suave">Fecha</dt><dd className="text-right font-semibold">{fechaACoordinar(p) ? <>A coordinar con el cliente · consultó el {fechaCorta(p.fecha_solicitada)}</> : <>{p.lo_antes_posible && <span className="mr-1.5 rounded bg-red-100 px-1.5 text-xs font-bold text-red-900">LO ANTES POSIBLE</span>}{p.lo_antes_posible ? `pedido el ${fechaCorta(p.fecha_solicitada)}` : fechaCorta(p.fecha_solicitada)} · {NOMBRE_HORARIO[p.horario] ?? p.horario}</>}</dd></div>
               {p.lugar_finde && p.lugar_finde !== "no_finde" && (
                 <div className={fila}><dt className="text-suave">Fin de semana</dt><dd className="text-right"><span className="rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">ordenanza</span> {nombreLugarFinde(p.lugar_finde as LugarFinde)}</dd></div>
               )}
@@ -246,6 +246,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             comprobante: !!p.comprobante_path,
             urlCliente: urlPedidoCliente(p.codigo_publico),
             loAntesPosible: !!p.lo_antes_posible,
+            aCoordinar: fechaACoordinar(p),
             propuesta: p.fecha_propuesta ? { fecha: p.fecha_propuesta, horario: p.horario_propuesto, respuesta: p.propuesta_respuesta } : null,
           }}
           items={items}
