@@ -3,7 +3,7 @@ import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { connection } from "next/server";
-import { agruparPorDia, cantidadItem, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaACoordinar, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
+import { agruparPorDia, cantidadItem, diaAR, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaACoordinar, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { salir } from "./actions";
 import ActualizarSolo from "./ActualizarSolo";
@@ -56,7 +56,9 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const dia = sp.vista === "dia" || esDia(sp.dia as string | undefined) ? (esDia(sp.dia as string | undefined) ? (sp.dia as string) : hoy) : null;
   const filtro = typeof sp.estado === "string" && esEstado(sp.estado) ? sp.estado : "pendiente_de_aprobacion";
   const limite = Math.min(Math.max(Number(sp.limite) || PASO, PASO), 5000);
-  const ascendente = !HISTORIAL.has(filtro);
+  // Pendientes es la bandeja de entrada: se ordena y agrupa por cuándo entró, lo nuevo arriba.
+  const porIngreso = !dia && filtro === "pendiente_de_aprobacion";
+  const ascendente = !HISTORIAL.has(filtro) && !porIngreso;
 
   const db = supabaseAdmin();
   const consulta = dia
@@ -65,8 +67,8 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
         .from("pedidos")
         .select(SELECT)
         .eq("estado", filtro)
-        // Se agrupa por fecha de entrega. A entregar / pendientes: lo más próximo arriba. Retirados / rechazados: lo último arriba.
-        .order("fecha_solicitada", { ascending: ascendente })
+        // Se agrupa por fecha de entrega. A entregar: lo más próximo arriba. Retirados / rechazados: lo último arriba.
+        .order(porIngreso ? "creado_en" : "fecha_solicitada", { ascending: ascendente })
         // Dentro del día: entregados, los que llevan más tiempo en obra primero; el resto, lo último que entró arriba.
         .order(filtro === "entregado" ? "entregado_en" : "creado_en", { ascending: filtro === "entregado", nullsFirst: true })
         .limit(limite);
@@ -84,7 +86,7 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
   const cuenta = Object.fromEntries(conteos);
   const pedidos = (data ?? []) as Fila[];
   const volquetesEnObra = !dia && filtro === "entregado" ? pedidos.reduce((n, p) => n + volquetesDe(p.pedido_items), 0) : 0;
-  const grupos = agruparPorDia(pedidos, (p) => p.fecha_solicitada.slice(0, 10), dia ? true : ascendente);
+  const grupos = agruparPorDia(pedidos, (p) => (porIngreso ? diaAR(p.creado_en) : p.fecha_solicitada.slice(0, 10)), dia ? true : ascendente);
   const hayMas = !dia && pedidos.length >= limite;
 
   return (
@@ -194,9 +196,15 @@ async function ListaPedidos({ searchParams }: { searchParams: PageProps<"/panel"
                   <span className="ml-2 text-sm font-semibold normal-case text-suave">{fechaCorta(fecha)}</span>
                 )}
               </span>
-              <Link href={`/panel?dia=${fecha}`} className="text-sm font-semibold text-suave hover:text-verde">
-                {lista.length} {lista.length === 1 ? "pedido" : "pedidos"} · ver el día ›
-              </Link>
+              {porIngreso ? (
+                <span className="text-sm font-semibold text-suave">
+                  {lista.length === 1 ? "entró 1 pedido" : `entraron ${lista.length} pedidos`}
+                </span>
+              ) : (
+                <Link href={`/panel?dia=${fecha}`} className="text-sm font-semibold text-suave hover:text-verde">
+                  {lista.length} {lista.length === 1 ? "pedido" : "pedidos"} · ver el día ›
+                </Link>
+              )}
             </h2>
           )}
           <ul className="space-y-3">
