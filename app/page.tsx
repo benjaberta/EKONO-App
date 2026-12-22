@@ -19,7 +19,7 @@ export default async function Home() {
           <span className="text-verde-vivo">para la construcción</span>
         </h2>
         <p className="mt-5 text-white/70">
-          Volquetes, obradores, baños químicos, tierra y movimiento de suelo. Hacé tu pedido en un minuto y EKONO te confirma por WhatsApp.
+          Hacé tu pedido en un minuto y EKONO te confirma por WhatsApp.
         </p>
         <ul className="mt-6 space-y-2 font-display text-sm font-bold uppercase tracking-wide text-white/90">
           {["Alquiler de volquetes", "Obradores", "Baños químicos", "Tierra negra, colorada y mezcla", "Movimiento de suelo", "Tarifas acordadas para empresas"].map((t) => (
