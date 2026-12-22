@@ -31,9 +31,14 @@ export const mapaParada = (p: Parada) =>
     p.latitud != null && p.longitud != null ? `${p.latitud},${p.longitud}` : encodeURIComponent(`${p.direccion}, ${p.localidad ?? "San Francisco"}, Córdoba`)
   }`;
 
+/** Si hay plata para cobrar en la puerta: efectivo y no es sin cargo. */
+export const cobraEfectivo = (p: { formaPago: string; total: number | null }) => p.formaPago === "efectivo" && (p.total == null || Number(p.total) > 0);
+
 /** Qué hacer con el pago: el chofer cobra solo en efectivo. */
 export function cobro(p: Parada) {
-  if (p.formaPago === "efectivo") return p.total != null ? `💵 Cobrar al entregar: ${pesos(p.total)} en efectivo` : "💵 Cobrar al entregar en efectivo (consultar monto)";
+  const al = p.tipo === "retiro" ? "retirar" : "entregar";
+  if (p.formaPago === "efectivo" && !cobraEfectivo(p)) return "✅ No cobrar: sin cargo";
+  if (p.formaPago === "efectivo") return p.total != null ? `💵 Cobrar al ${al}: ${pesos(p.total)} en efectivo` : `💵 Cobrar al ${al} en efectivo (consultar monto)`;
   if (p.formaPago === "transferencia") return "✅ No cobrar: paga por transferencia";
   return "✅ No cobrar: cuenta corriente";
 }

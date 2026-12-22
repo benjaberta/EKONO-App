@@ -1,3 +1,4 @@
+import { estaAbierto, seguimientosDe, volquetesQueQuedan } from "@/lib/seguimiento";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -7,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
-import { nombreTipoPedido, SEGUIMIENTO_ABIERTO, volquetesDe } from "@/lib/recambio";
+import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { preciosPublicos } from "@/lib/tarifas";
 import PedirRecambio from "./PedirRecambio";
 import SubirComprobante from "./SubirComprobante";
@@ -97,16 +98,9 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
   const origen = (p.pedido_origen as unknown as { codigo_publico: string } | null)?.codigo_publico;
 
   // Recambio o retiro: solo con volquetes entregados y sin otro pedido de seguimiento en curso.
-  const volquetes = p.estado === "entregado" ? volquetesDe(items) : 0;
-  const { data: seguimiento } = volquetes
-    ? await supabaseAdmin()
-        .from("pedidos")
-        .select("codigo_publico, tipo")
-        .eq("pedido_origen_id", p.id)
-        .in("estado", SEGUIMIENTO_ABIERTO)
-        .limit(1)
-        .maybeSingle()
-    : { data: null };
+  const seguimientos = p.estado === "entregado" && volquetesDe(items) ? await seguimientosDe(p.id) : [];
+  const volquetes = p.estado === "entregado" ? volquetesQueQuedan(items, seguimientos) : 0;
+  const seguimiento = seguimientos.find(estaAbierto) ?? null;
 
   return (
     <div className="space-y-5">

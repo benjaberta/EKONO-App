@@ -4,7 +4,9 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { hoyArgentina } from "@/lib/guardarPedido";
 import type { Parada } from "@/lib/rutas";
-import HojaDeRuta, { type CamionDia, type Pendiente } from "./HojaDeRuta";
+import { estaAbierto, type Seguimiento, volquetesQueQuedan } from "@/lib/seguimiento";
+import { diasDesde } from "@/lib/panel";
+import HojaDeRuta, { type CamionDia, type EnObra, type Pendiente } from "./HojaDeRuta";
 import ActualizarSolo from "../ActualizarSolo";
 
 export default function RutasPage({ searchParams }: PageProps<"/panel/rutas">) {
@@ -45,6 +47,12 @@ type Fila = {
   pedido_items: { servicio: string; descripcion: string | null; cantidad: number }[];
 };
 
+type FilaObra = Pick<Fila, "id" | "codigo_publico" | "direccion" | "localidad" | "ubicacion_volquete" | "nombre_recibe" | "razon_social"> & {
+  entregado_en: string | null;
+  pedido_items: { servicio: string; cantidad: number }[];
+  seguimientos: Seguimiento[];
+};
+
 const aParada = (f: Fila): Parada => ({
   id: f.id,
   codigo: f.codigo_publico,
@@ -73,7 +81,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
   const fecha = typeof sp.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : hoy;
   const db = supabaseAdmin();
 
-  const [{ data: camiones }, { data: choferes }, { data: dotaciones }, { data: delDia }, { data: sinAsignar }] = await Promise.all([
+  const [{ data: camiones }, { data: choferes }, { data: dotaciones }, { data: delDia }, { data: sinAsignar }, { data: entregados }] = await Promise.all([
     db.from("camiones").select("id, nombre").eq("activo", true).order("orden").order("creado_en"),
     db.from("choferes").select("id, nombre, whatsapp, camion_habitual_id").eq("activo", true).order("creado_en"),
     db.from("dotaciones").select("chofer_id, camion_id").eq("fecha", fecha),
@@ -88,7 +96,32 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
       .or(`and(ruta_fecha.is.null,or(lo_antes_posible.eq.true,fecha_solicitada.lte.${fecha}))${fecha >= hoy ? `,ruta_fecha.lt.${hoy}` : ""}`)
       .order("fecha_solicitada")
       .returns<Fila[]>(),
+    // Volquetes en obra, para programar su retiro: los que hace más que están, primero.
+    db
+      .from("pedidos")
+      .select("id, codigo_publico, direccion, localidad, ubicacion_volquete, nombre_recibe, razon_social, entregado_en, pedido_items(servicio, cantidad), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado, pedido_items(servicio, cantidad))")
+      .eq("estado", "entregado")
+      .is("suelo_etapa", null)
+      .neq("tipo", "retiro")
+      .order("entregado_en")
+      .limit(500)
+      .returns<FilaObra[]>(),
   ]);
+  const resaltar = typeof sp.pedido === "string" ? sp.pedido : null;
+  const primero = <T extends { id: string }>(l: T[]) => [...l.filter((x) => x.id === resaltar), ...l.filter((x) => x.id !== resaltar)];
+  const enObra: EnObra[] = (entregados ?? [])
+    .filter((f) => !f.seguimientos.some(estaAbierto))
+    .map((f) => ({
+      id: f.id,
+      codigo: f.codigo_publico,
+      direccion: f.direccion,
+      localidad: f.localidad,
+      enLaCalle: f.ubicacion_volquete === "calle",
+      nombre: f.razon_social ? `${f.razon_social} (${f.nombre_recibe})` : f.nombre_recibe,
+      volquetes: volquetesQueQuedan(f.pedido_items, f.seguimientos),
+      dias: diasDesde(f.entregado_en),
+    }))
+    .filter((o) => o.volquetes > 0);
 
   // Quién va en cada camión ese día: lo cargado para esa fecha; si para un camión no se cargó nada,
   // sus choferes de siempre que no estén ese día en otro camión.
@@ -120,7 +153,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold uppercase">Hojas de ruta</h1>
-          <p className="mt-1 text-sm text-suave">Asigná los pedidos a cada camión, ordená la recorrida y mandásela al chofer por WhatsApp.</p>
+          <p className="mt-1 text-sm text-suave">Asigná las entregas y los retiros a cada camión, ordená la recorrida y mandásela al chofer por WhatsApp.</p>
         </div>
         <Link href="/panel/rutas/choferes" className="text-sm font-semibold text-verde">Choferes y camiones →</Link>
       </div>
@@ -133,7 +166,9 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
           fecha={fecha}
           hoy={hoy}
           camiones={equipo}
-          pendientes={pendientes}
+          pendientes={primero(pendientes)}
+          enObra={primero(enObra)}
+          resaltar={resaltar}
           choferes={(choferes ?? []).map((c) => ({ id: c.id, nombre: c.nombre, whatsapp: c.whatsapp }))}
         />
       )}

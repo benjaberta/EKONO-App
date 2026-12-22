@@ -4,12 +4,15 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NOMBRE_ITEM, fechaCorta, pesos, waCliente } from "@/lib/panel";
-import { ACCION, cobro, mapaParada, textoAgregado, textoHoja, type Parada } from "@/lib/rutas";
-import { asignarPedido, guardarDotacion, moverParada, quitarDeRuta } from "./actions";
+import { ACCION, cobraEfectivo, cobro, mapaParada, textoAgregado, textoHoja, type Parada } from "@/lib/rutas";
+import { asignarPedido, cancelarRetiro, guardarDotacion, moverParada, programarRetiro, quitarDeRuta } from "./actions";
 
 type Chofer = { id: string; nombre: string; whatsapp: string };
 export type CamionDia = { id: string; nombre: string; choferes: Chofer[]; paradas: Parada[] };
 export type Pendiente = Parada & { fecha: string; loAntesPosible: boolean; atrasado: boolean; sinEntregar: { fecha: string; camion: string | null } | null };
+
+/** Volquetes entregados que siguen en una obra, sin retiro ni recambio en curso. */
+export type EnObra = { id: string; codigo: string; direccion: string; localidad: string | null; enLaCalle: boolean; nombre: string; volquetes: number; dias: number | null };
 
 const COLOR_ACCION: Record<string, string> = {
   nuevo: "bg-emerald-100 text-emerald-900",
@@ -25,7 +28,7 @@ const sumarDias = (iso: string, n: number) => {
   return f.toISOString().slice(0, 10);
 };
 
-export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, choferes }: { fecha: string; hoy: string; camiones: CamionDia[]; pendientes: Pendiente[]; choferes: Chofer[] }) {
+export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, resaltar, choferes }: { fecha: string; hoy: string; camiones: CamionDia[]; pendientes: Pendiente[]; enObra: EnObra[]; resaltar: string | null; choferes: Chofer[] }) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
   const [error, setError] = useState("");
@@ -47,6 +50,8 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, choferes 
       {texto}
     </button>
   );
+
+  const comun = { camiones, fecha, resaltar, pendiente, correr };
 
   return (
     <div className={`space-y-5 ${pendiente ? "opacity-70" : ""}`}>
@@ -70,34 +75,122 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, choferes 
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         {/* Sin asignar */}
-        <section className="space-y-3">
-          <h2 className="text-xs font-extrabold uppercase tracking-widest text-verde">Para asignar · {pendientes.length}</h2>
-          {!pendientes.length && <p className="rounded-2xl border border-dashed border-borde p-4 text-sm text-suave">No queda nada confirmado sin asignar para este día.</p>}
-          {pendientes.map((p) => (
-            <article key={p.id} className="rounded-2xl border border-borde bg-white p-4">
-              <Encabezado p={p} />
-              <p className="mt-1 text-xs font-semibold">
-                {p.sinEntregar ? <span className="text-red-700">Quedó sin entregar el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">Lo antes posible</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {camiones.map((c) => (
-                  <button key={c.id} type="button" disabled={pendiente} onClick={() => correr(() => asignarPedido(p.id, c.id, fecha))} className="rounded-lg border border-verde px-3 py-1.5 text-sm font-semibold text-verde hover:bg-emerald-50">
-                    → {c.nombre}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-        </section>
+        <div className="space-y-6">
+          <PorAsignar titulo="Entregas para asignar" vacio="No quedan entregas sin asignar para este día." lista={pendientes.filter((p) => p.tipo !== "retiro")} {...comun} />
+          <PorAsignar titulo="Retiros para asignar" lista={pendientes.filter((p) => p.tipo === "retiro")} {...comun} />
+          {fecha >= hoy && <VolquetesEnObra lista={enObra} {...comun} />}
+        </div>
 
         {/* Camiones */}
-        <section className="grid gap-4 xl:grid-cols-2">
+        <section className="grid content-start gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto xl:grid-cols-2">
           {camiones.map((c) => (
             <Camion key={c.id} c={c} fecha={fecha} choferes={choferes} pendiente={pendiente} correr={correr} />
           ))}
         </section>
       </div>
     </div>
+  );
+}
+
+type Comun = { camiones: CamionDia[]; fecha: string; resaltar: string | null; pendiente: boolean; correr: (f: () => Promise<{ ok: boolean; error?: string }>) => void };
+const tarjeta = (resaltada: boolean) => `rounded-2xl border bg-white p-4 ${resaltada ? "border-verde ring-2 ring-verde" : "border-borde"}`;
+const tituloLista = "text-xs font-extrabold uppercase tracking-widest text-verde";
+
+function BotonesCamion({ camiones, pendiente, onElegir }: { camiones: CamionDia[]; pendiente: boolean; onElegir: (camionId: string) => void }) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {camiones.map((c) => (
+        <button key={c.id} type="button" disabled={pendiente} onClick={() => onElegir(c.id)} className="rounded-lg border border-verde px-3 py-1.5 text-sm font-semibold text-verde hover:bg-emerald-50">
+          → {c.nombre}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PorAsignar({ titulo, vacio, lista, camiones, fecha, resaltar, pendiente, correr }: Comun & { titulo: string; vacio?: string; lista: Pendiente[] }) {
+  if (!lista.length && !vacio) return null;
+  return (
+    <section className="space-y-3">
+      <h2 className={tituloLista}>{titulo} · {lista.length}</h2>
+      {!lista.length && <p className="rounded-2xl border border-dashed border-borde p-4 text-sm text-suave">{vacio}</p>}
+      {lista.map((p) => (
+        <article key={p.id} className={tarjeta(p.id === resaltar)}>
+          <Encabezado p={p} />
+          <p className="mt-1 text-xs font-semibold">
+            {p.sinEntregar ? <span className="text-red-700">Quedó sin {p.tipo === "retiro" ? "retirar" : "entregar"} el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">{p.tipo === "retiro" ? `Listo para retirar · avisó el ${fechaCorta(p.fecha)}` : "Lo antes posible"}</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
+          </p>
+          <BotonesCamion camiones={camiones} pendiente={pendiente} onElegir={(c) => correr(() => asignarPedido(p.id, c, fecha))} />
+          {p.tipo === "retiro" && (
+            <button type="button" disabled={pendiente} onClick={() => confirm("¿Cancelar este retiro? El volquete sigue en obra.") && correr(() => cancelarRetiro(p.id))} className="mt-3 text-xs font-semibold text-red-700">
+              Cancelar retiro
+            </button>
+          )}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+const A_LA_VISTA = 8;
+
+function VolquetesEnObra({ lista, ...comun }: Comun & { lista: EnObra[] }) {
+  const [todos, setTodos] = useState(false);
+  const [busca, setBusca] = useState("");
+  const llano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = llano(busca.trim());
+  const encontrados = q ? lista.filter((o) => llano(`${o.codigo} ${o.nombre} ${o.direccion} ${o.localidad ?? ""}`).includes(q)) : lista;
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className={tituloLista}>Volquetes en obra · {lista.reduce((n, o) => n + o.volquetes, 0)}</h2>
+        <p className="mt-1 text-xs text-suave">Tocá un camión cuando quieras retirarlo el {fechaCorta(comun.fecha)}, aunque el cliente no haya avisado. Arriba, los que hace más que están.</p>
+      </div>
+      {!lista.length && <p className="rounded-2xl border border-dashed border-borde p-4 text-sm text-suave">No hay volquetes en obra sin retiro programado.</p>}
+      {lista.length > A_LA_VISTA && (
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente o dirección" aria-label="Buscar cliente o dirección" className="w-full rounded-xl border border-borde bg-white px-3 py-2.5" />
+      )}
+      {q && !encontrados.length && <p className="text-sm text-suave">No hay volquetes en obra con «{busca.trim()}».</p>}
+      {(todos || q ? encontrados : lista.slice(0, A_LA_VISTA)).map((o) => <EnObraTarjeta key={o.id} o={o} {...comun} />)}
+      {!todos && !q && lista.length > A_LA_VISTA && (
+        <button type="button" onClick={() => setTodos(true)} className="w-full rounded-xl border border-borde bg-white px-4 py-2.5 text-sm font-semibold">
+          Ver los {lista.length - A_LA_VISTA} que faltan
+        </button>
+      )}
+    </section>
+  );
+}
+
+function EnObraTarjeta({ o, camiones, fecha, resaltar, pendiente, correr }: Comun & { o: EnObra }) {
+  const [cantidad, setCantidad] = useState(o.volquetes);
+  return (
+    <article className={tarjeta(o.id === resaltar)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={`/panel/${o.id}`} className="text-sm font-bold text-verde">{o.codigo}</Link>
+        <span className="text-sm font-semibold">{o.volquetes === 1 ? "1 volquete" : `${o.volquetes} volquetes`}</span>
+        {o.dias != null && (
+          <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${o.dias >= 7 ? "bg-amber-100 text-amber-900" : "bg-[#f5f8f5] text-suave"}`}>
+            {o.dias === 0 ? "desde hoy" : o.dias === 1 ? "hace 1 día" : `hace ${o.dias} días`}
+          </span>
+        )}
+      </div>
+      <p className="mt-1 text-sm">
+        {o.direccion}{o.localidad ? `, ${o.localidad}` : ""}
+        <span className="text-suave"> · {o.nombre}{o.enLaCalle && " · en la calle"}</span>
+      </p>
+      {o.volquetes > 1 && (
+        <label className="mt-2 flex items-center gap-2 text-sm">
+          Retirar
+          <select value={cantidad} onChange={(e) => setCantidad(Number(e.target.value))} className="rounded-lg border border-borde bg-white px-2 py-1.5">
+            {Array.from({ length: o.volquetes }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === o.volquetes ? `${n} (todos)` : n}</option>)}
+          </select>
+        </label>
+      )}
+      <BotonesCamion camiones={camiones} pendiente={pendiente} onElegir={(c) => correr(() => programarRetiro(o.id, c, fecha, Math.min(cantidad, o.volquetes)))} />
+      <button type="button" disabled={pendiente} onClick={() => correr(() => programarRetiro(o.id, null, fecha, Math.min(cantidad, o.volquetes)))} className="mt-3 text-left text-sm font-semibold text-suave underline underline-offset-2">
+        El cliente avisó que está listo (asignar después)
+      </button>
+    </article>
   );
 }
 
@@ -117,7 +210,7 @@ function Encabezado({ p }: { p: Parada }) {
       {hecha(p) ? (
         <p className="mt-0.5 text-xs font-semibold text-emerald-800">
           {p.tipo === "retiro" ? "Retirado" : "Entregado"}
-          {p.formaPago === "efectivo" ? (p.cobrado != null ? ` · cobró ${pesos(p.cobrado)}` : " · no cobró") : ""}
+          {cobraEfectivo(p) ? (p.cobrado != null ? ` · cobró ${pesos(p.cobrado)}` : " · no cobró") : ""}
         </p>
       ) : (
         <p className="mt-0.5 text-xs text-suave">{cobro(p)}</p>
@@ -141,7 +234,7 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
           <p className="text-sm text-suave">{c.choferes.length ? c.choferes.map((x) => x.nombre).join(" y ") : "Sin chofer"}</p>
         </div>
         <div className="text-right">
-          <p className="text-sm font-bold">{c.paradas.length ? `${hechas} de ${c.paradas.length}` : "0 entregas"}</p>
+          <p className="text-sm font-bold">{c.paradas.length ? `${hechas} de ${c.paradas.length}` : "Sin paradas"}</p>
           <button type="button" onClick={() => { setElegidos(c.choferes.map((x) => x.id)); setEditando(!editando); }} className="text-xs font-semibold text-verde">{editando ? "Cerrar" : "¿Quién va?"}</button>
         </div>
       </div>
@@ -186,7 +279,7 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
             </div>
           </li>
         ))}
-        {!c.paradas.length && <li className="rounded-xl border border-dashed border-borde p-4 text-center text-sm text-suave">Asigná pedidos desde la izquierda.</li>}
+        {!c.paradas.length && <li className="rounded-xl border border-dashed border-borde p-4 text-center text-sm text-suave">Asigná entregas y retiros desde la izquierda.</li>}
       </ol>
 
       {c.paradas.length > 0 && (

@@ -8,6 +8,8 @@ import { exigirSesion } from "@/lib/sesion";
 import { diasDesde, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
+import { estaAbierto, type Seguimiento, volquetesQueQuedan } from "@/lib/seguimiento";
+import { hoyArgentina } from "@/lib/guardarPedido";
 import AccionesPedido, { type ItemPanel } from "./AccionesPedido";
 import AccionesSuelo from "./AccionesSuelo";
 import { detalleSuelo, type EtapaSuelo, etapaInfo } from "@/lib/suelo";
@@ -32,7 +34,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const db = supabaseAdmin();
   const { data: p } = await db
     .from("pedidos")
-    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado), ordenes_entrega(numero, recibio, sin_firma)")
+    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado, pedido_items(servicio, cantidad)), camion:camion_id(nombre), ordenes_entrega(numero, recibio, sin_firma)")
     .eq("id", id)
     .single();
   if (!p) notFound();
@@ -59,7 +61,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
 
   const items: ItemPanel[] = (p.pedido_items as ItemPanel[])
     .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
-    .map((i) => ({ ...i, sugerido: sugerido(i.servicio) }));
+    .map((i) =>
+      i.servicio === "retiro_volquete"
+        ? { ...i, sugerido: sugerido(i.servicio) ?? 0, nota: "Sin cargo, salvo que pongas un precio." }
+        : { ...i, sugerido: sugerido(i.servicio) },
+    );
 
   // Combo obrador + baño (1 y 1): el baño se sugiere al precio del combo menos el obrador,
   // mientras no dure más meses que el obrador.
@@ -85,7 +91,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const suelo = p.suelo_etapa as EtapaSuelo | null; // movimiento de suelo: gestión aparte
   const info = suelo ? etapaInfo(suelo) : estadoInfo(p.estado);
   const origen = p.pedido_origen as { id: string; codigo_publico: string } | null;
-  const seguimientos = (p.seguimientos ?? []) as { id: string; codigo_publico: string; tipo: string; estado: string }[];
+  const seguimientos = (p.seguimientos ?? []) as Seguimiento[];
+  const enCurso = seguimientos.find(estaAbierto);
   const diasEnObra = p.estado === "entregado" ? diasDesde(p.entregado_en) : null;
   const fila = "flex justify-between gap-4 py-2";
 
@@ -249,6 +256,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
             estado: p.estado,
             tipo: p.tipo,
             volquetes: volquetesDe(items),
+            enObra: p.estado === "entregado" ? volquetesQueQuedan(items, seguimientos) : 0,
+            enCurso: enCurso ? { id: enCurso.id, codigo: enCurso.codigo_publico, tipo: nombreTipoPedido(enCurso.tipo) } : null,
+            // En qué hoja está. Si quedó sin hacer un día anterior, hay que asignarlo de nuevo.
+            ruta: p.ruta_fecha && p.ruta_fecha >= hoyArgentina() ? { fecha: p.ruta_fecha, camion: (p.camion as { nombre: string } | null)?.nombre ?? "" } : null,
+            diaRuta: !p.lo_antes_posible && p.fecha_solicitada > hoyArgentina() ? p.fecha_solicitada : hoyArgentina(),
             nombre: p.nombre_recibe,
             whatsapp: p.whatsapp,
             formaPago: p.forma_pago,

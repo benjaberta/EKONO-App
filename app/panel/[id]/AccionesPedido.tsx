@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { cambiarEstado, guardarPrecios, proponerFecha } from "../actions";
 import { HORARIOS } from "@/lib/pedido";
 import { textoPropuesta } from "@/lib/propuesta";
@@ -25,6 +26,10 @@ type PedidoPanel = {
   codigo: string;
   estado: string;
   tipo: string; // nuevo | recambio | retiro
+  enObra: number; // volquetes entregados que todavía no se levantaron
+  enCurso: { id: string; codigo: string; tipo: string } | null; // recambio o retiro sin hacer
+  ruta: { fecha: string; camion: string } | null; // hoja de ruta de hoy en adelante
+  diaRuta: string; // día en que conviene asignarlo
   volquetes: number; // volquetes del pedido (para el mensaje de recambio)
   nombre: string;
   whatsapp: string;
@@ -52,6 +57,7 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
     case "aprobado_pago_anticipado":
       return `${hola}! Tu pedido ${p.codigo} de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, transferí el total y subí el comprobante acá: ${p.urlCliente}`;
     case "entrega_confirmada":
+      if (p.tipo === "retiro") return `${hola}! El retiro de tu volquete de EKONO (${p.codigo}) está confirmado para el ${fecha}.${total ? ` Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}).` : ""} Podés seguirlo acá: ${p.urlCliente}`;
       return `${hola}! Tu pedido ${p.codigo} de EKONO está confirmado para el ${fecha}. Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}). Podés seguirlo acá: ${p.urlCliente}`;
     case "entregado":
       return p.volquetes > 0
@@ -64,6 +70,15 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
     default:
       return `${hola}, te escribimos de EKONO por tu pedido ${p.codigo}.`;
   }
+}
+
+/** Salida secundaria: el trabajo se hizo, pero el chofer no lo marcó en su app. Pide confirmar. */
+function SinApp({ texto, pregunta, disabled, onSi }: { texto: string; pregunta: string; disabled: boolean; onSi: () => void }) {
+  return (
+    <button type="button" disabled={disabled} onClick={() => confirm(pregunta) && onSi()} className="w-full py-1 text-sm font-semibold text-suave underline underline-offset-2 disabled:opacity-50">
+      {texto}
+    </button>
+  );
 }
 
 export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel; items: ItemPanel[] }) {
@@ -98,11 +113,14 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
 
   const guardar = () => guardarPrecios(pedido.id, Object.fromEntries(items.map((i) => [i.id, numero(precios[i.id] ?? "")])));
 
+  // Sin cargo (un retiro, por ejemplo) no hay nada que transferir.
+  const pideTransferencia = pedido.formaPago === "transferencia" && totalLocal !== 0;
+
   const aprobar = () =>
     correr(async () => {
       const g = await guardar();
       if (!g.ok) return g;
-      return cambiarEstado(pedido.id, pedido.formaPago === "transferencia" ? "aprobado_pago_anticipado" : "entrega_confirmada");
+      return cambiarEstado(pedido.id, pideTransferencia ? "aprobado_pago_anticipado" : "entrega_confirmada");
     }, "Pedido aprobado. Avisale al cliente por WhatsApp.");
 
   const btn = "w-full rounded-xl py-3 font-display font-extrabold uppercase tracking-wide disabled:opacity-50";
@@ -177,7 +195,7 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
               </p>
             )}
             <button type="button" disabled={ocupado} onClick={aprobar} className={`${btn} bg-verde text-white`}>
-              {pedido.formaPago === "transferencia" ? "Aprobar · pedir transferencia" : "Aprobar y confirmar entrega"}
+              {pideTransferencia ? "Aprobar · pedir transferencia" : pedido.tipo === "retiro" ? "Aprobar y confirmar retiro" : "Aprobar y confirmar entrega"}
             </button>
             {!proponiendo ? (
               <button type="button" onClick={() => setProponiendo(true)} className={`${btn} border-2 border-verde text-verde`}>
@@ -212,26 +230,39 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
             Pago recibido · confirmar entrega
           </button>
         )}
-        {pedido.estado === "entrega_confirmada" &&
-          (pedido.tipo === "retiro" ? (
-            <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "retirado"), "Retiro hecho.")} className={`${btn} bg-verde text-white`}>
-              Marcar como retirado
-            </button>
-          ) : (
-            <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "entregado"), "Pedido marcado como entregado.")} className={`${btn} bg-verde text-white`}>
-              Marcar como entregado
-            </button>
-          ))}
+        {pedido.estado === "entrega_confirmada" && (
+          <>
+            {pedido.ruta && (
+              <p className="rounded-lg bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
+                ✓ Asignado a <strong>{pedido.ruta.camion}</strong> · {fechaCorta(pedido.ruta.fecha)}. Lo marca el chofer desde su app.
+              </p>
+            )}
+            <Link href={`/panel/rutas?fecha=${pedido.ruta?.fecha ?? pedido.diaRuta}&pedido=${pedido.id}`} className={`${btn} block text-center ${pedido.ruta ? "border-2 border-verde text-verde" : "bg-verde text-white"}`}>
+              {pedido.ruta ? "Ver hoja de ruta" : "Asignar a un camión"}
+            </Link>
+            <SinApp disabled={ocupado} texto={pedido.tipo === "retiro" ? "Se retiró sin usar la app del chofer" : "Se entregó sin usar la app del chofer"}
+              pregunta={pedido.tipo === "retiro" ? "¿Marcarlo como retirado?" : "¿Marcarlo como entregado? Queda sin firma ni cobro del chofer."}
+              onSi={() => correr(() => cambiarEstado(pedido.id, pedido.tipo === "retiro" ? "retirado" : "entregado"), pedido.tipo === "retiro" ? "Retiro hecho." : "Pedido marcado como entregado.")} />
+          </>
+        )}
         {pedido.estado === "entregado" && (
           <>
-            <p className="text-sm text-suave">
-              {pedido.volquetes > 0
-                ? "El cliente puede pedir el recambio o el retiro desde su enlace. Si ya lo levantaron sin pedido, marcalo acá."
-                : "Cuando se levante, marcalo como retirado."}
-            </p>
-            <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "retirado"), "Marcado como retirado.")} className={`${btn} border-2 border-verde text-verde`}>
-              Marcar como retirado
-            </button>
+            {pedido.enCurso ? (
+              <p className="rounded-lg bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
+                {pedido.enCurso.tipo} en curso: <Link href={`/panel/${pedido.enCurso.id}`} className="font-semibold underline">{pedido.enCurso.codigo}</Link>
+              </p>
+            ) : pedido.enObra > 0 ? (
+              <Link href={`/panel/rutas?pedido=${pedido.id}`} className={`${btn} block bg-verde text-center text-white`}>Programar retiro</Link>
+            ) : (
+              <p className="text-sm text-suave">Cuando se levante, marcalo como retirado.</p>
+            )}
+            {pedido.enObra > 0 && !pedido.enCurso ? (
+              <SinApp disabled={ocupado} texto="Ya se retiró sin usar la app del chofer" pregunta="¿Marcarlo como retirado?" onSi={() => correr(() => cambiarEstado(pedido.id, "retirado"), "Marcado como retirado.")} />
+            ) : !pedido.enCurso && (
+              <button type="button" disabled={ocupado} onClick={() => correr(() => cambiarEstado(pedido.id, "retirado"), "Marcado como retirado.")} className={`${btn} border-2 border-verde text-verde`}>
+                Marcar como retirado
+              </button>
+            )}
           </>
         )}
 
