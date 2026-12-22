@@ -1,7 +1,7 @@
 // Datos públicos de EKONO (los mismos que aparecen en la hoja de presupuesto).
 
 export const EMPRESA = {
-  razonSocial: "A&D TIPPERS SRL",
+  razonSocial: "A&D TIPPERS S.R.L.",
   rubro: "Servicios de volquetes",
   email: "volquete.ekono@gmail.com",
   direccion: "Bv. Yrigoyen 261, San Francisco (CBA), CP 2400",
