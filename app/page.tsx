@@ -22,7 +22,7 @@ export default async function Home() {
           Hacé tu pedido en un minuto y EKONO te confirma por WhatsApp.
         </p>
         <ul className="mt-6 space-y-2 font-display text-sm font-bold uppercase tracking-wide text-white/90">
-          {["Alquiler de volquetes", "Obradores", "Baños químicos", "Tierra negra, colorada y mezcla", "Movimiento de suelo", "Tarifas acordadas para empresas"].map((t) => (
+          {["Volquetes", "Obradores", "Baños químicos", "Tierra negra, colorada y mezcla", "Movimiento de suelo", "Tarifas acordadas para empresas"].map((t) => (
             <li key={t}><span className="text-verde-vivo">▪</span> {t}</li>
           ))}
         </ul>
