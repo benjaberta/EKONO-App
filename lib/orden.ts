@@ -26,3 +26,9 @@ function loEntregado(items: { servicio: string; cantidad: number }[]) {
 /** Mensaje de WhatsApp para el cliente con el enlace a su remito. Un archivo no se puede adjuntar desde un enlace de WhatsApp. */
 export const mensajeOrden = (base: string, p: { codigo: string; tipo: string; direccion: string; items: { servicio: string; cantidad: number }[] }, firmado: boolean) =>
   `¡Hola! ${p.tipo === "recambio" ? "Hicimos el recambio de" : "Entregamos"} ${loEntregado(p.items)} en ${p.direccion.trim()}. Tu remito${firmado ? " firmado" : ""}: ${base}${rutaOrden(p.codigo)}`;
+
+/** La relación con la orden llega como objeto o lista según cómo la infiera Supabase. */
+export const numeroDe = (o: unknown): number | null => {
+  const x = Array.isArray(o) ? o[0] : o;
+  return x && typeof x === "object" && "numero" in x ? Number((x as { numero: number }).numero) : null;
+};
