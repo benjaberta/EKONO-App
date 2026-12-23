@@ -45,15 +45,14 @@ export function cobro(p: Parada) {
 
 export const HORARIO: Record<string, string> = { manana: "por la mañana", tarde: "por la tarde" };
 
-/** Una parada, lista para WhatsApp. */
+/** Una parada, lista para WhatsApp. Sin emojis (WhatsApp de escritorio los rompe) ni enlace al mapa: alcanza con la dirección. */
 export function textoParada(p: Parada, n?: number) {
   const que = p.items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${i.descripcion || NOMBRE_ITEM[i.servicio] || i.servicio}`).join(" + ");
   const lineas = [
     `${n != null ? `${n}) ` : ""}*${ACCION[p.tipo] ?? "ENTREGA"}* · ${que}${p.ubicacionVolquete ? ` · ${p.ubicacionVolquete === "calle" ? "en la calle" : "adentro del terreno"}` : ""}`,
-    `📍 ${p.direccion}, ${p.localidad ?? "San Francisco"}${p.indicaciones ? ` — ${p.indicaciones}` : ""}`,
-    `👤 ${p.nombre} · ${p.whatsapp}${HORARIO[p.horario] ? ` · ${HORARIO[p.horario]}` : ""}`,
-    cobro(p),
-    `🗺️ ${mapaParada(p)}`,
+    `*${p.direccion.trim()}, ${p.localidad ?? "San Francisco"}*${p.indicaciones ? ` — ${p.indicaciones}` : ""}`,
+    `${p.nombre} · ${p.whatsapp}${HORARIO[p.horario] ? ` · ${HORARIO[p.horario]}` : ""}`,
+    cobro(p).replace(/^\P{L}+/u, ""),
   ];
   return lineas.join("\n");
 }
