@@ -17,11 +17,11 @@ export default function Cabecera({ wapp }: { wapp: string }) {
   const ruta = usePathname();
   const conSesion = SECCIONES.some((s) => s.href === ruta); // en Ingresar y en la práctica no hay secciones
   return (
-    <header className="bg-verde text-white">
+    <header className="bg-verde-noche text-white">
       <div className="mx-auto max-w-xl px-4 pt-3">
         <div className="flex items-center justify-between gap-3 pb-3">
           <div className="flex items-center gap-3">
-            <Logo className="h-9 w-auto" />
+            <Logo className="h-9 w-auto" color="#12a150" linea="#12a150" />
             <span className="font-display text-sm font-extrabold uppercase tracking-widest text-white/85">Chofer</span>
           </div>
           {wapp && ruta !== "/chofer/practica" && (
@@ -33,7 +33,7 @@ export default function Cabecera({ wapp }: { wapp: string }) {
         {conSesion && (
           <nav aria-label="Secciones" className="flex">
             {SECCIONES.map((s) => (
-              <Link key={s.href} href={s.href} aria-current={s.href === ruta ? "page" : undefined} className={`flex-1 border-b-4 py-2.5 text-center font-bold ${s.href === ruta ? "border-white" : "border-transparent text-white/75"}`}>
+              <Link key={s.href} href={s.href} aria-current={s.href === ruta ? "page" : undefined} className={`flex-1 border-b-4 py-2.5 text-center font-bold ${s.href === ruta ? "border-verde-vivo" : "border-transparent text-white/75"}`}>
                 {s.texto}
               </Link>
             ))}
