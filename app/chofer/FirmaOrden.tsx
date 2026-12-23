@@ -23,7 +23,7 @@ export default function FirmaOrden({
   verbo: string;
   pendiente: boolean;
   /** Enlace de WhatsApp al cliente con la orden. */
-  whatsapp: string;
+  whatsapp: (firmado: boolean) => string;
   /** En práctica no se abre WhatsApp. */
   practica: boolean;
   onConfirmar: (orden: DatosOrden) => void;
@@ -158,7 +158,7 @@ export default function FirmaOrden({
       />
       {/* Un solo toque: marca la entrega y abre WhatsApp con la orden para el cliente. */}
       {listoParaFirmar ? (
-        <a href={whatsapp} target="_blank" rel="noreferrer" onClick={(e) => {
+        <a href={whatsapp(true)} target="_blank" rel="noreferrer" onClick={(e) => {
           if (practica) e.preventDefault();
           onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() });
         }} className={`${confirmar} block text-center`}>
@@ -170,7 +170,7 @@ export default function FirmaOrden({
         </button>
       )}
       <a
-        href={whatsapp}
+        href={whatsapp(false)}
         target="_blank"
         rel="noreferrer"
         onClick={(e) => {

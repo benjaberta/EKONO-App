@@ -78,7 +78,7 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
   const verbo = esRetiro ? "Retirado" : "Entregado";
   const que = p.items.map((it) => `${it.cantidad > 1 ? `${it.cantidad}× ` : ""}${NOMBRE_ITEM[it.servicio] ?? it.servicio}`).join(" + ");
   // WhatsApp al cliente con la orden (se arma antes: el enlace no depende del número).
-  const waOrden = practica ? "#" : `https://wa.me/${waCliente(p.whatsapp)}?text=${encodeURIComponent(mensajeOrden(base, p.codigo, que, p.direccion))}`;
+  const waOrden = (firmado: boolean) => (practica ? "#" : `https://wa.me/${waCliente(p.whatsapp)}?text=${encodeURIComponent(mensajeOrden(base, p, firmado))}`);
 
   const correr = (f: () => Promise<{ ok: boolean; error?: string }>) =>
     empezar(async () => {
@@ -139,7 +139,7 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
                   <span>{tituloOrden(p.tipo)} Nº {numeroOrden(p.orden)}</span>
                   <a href={rutaOrden(p.codigo)} target="_blank" rel="noreferrer" className="text-verde underline">Ver</a>
                   <a
-                    href={waOrden}
+                    href={waOrden(false)}
                     target="_blank"
                     rel="noreferrer"
                     className="text-verde underline"

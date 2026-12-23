@@ -1,5 +1,7 @@
 // Orden de entrega digital (reemplaza al talonario de papel).
 
+import { NOMBRE_ITEM } from "@/lib/panel";
+
 /** 10413 → "0000-00010413", como en el talonario. */
 export const numeroOrden = (n: number) => `0000-${String(n).padStart(8, "0")}`;
 
@@ -13,6 +15,14 @@ export type DatosOrden = { recibio: string; firma: string } | { sinFirma: string
 /** El enlace público que se manda al cliente (va con el código del pedido, como el seguimiento). */
 export const rutaOrden = (codigo: string) => `/pedido/${codigo}/orden`;
 
-/** Mensaje de WhatsApp para el cliente con el enlace a su orden de entrega. */
-export const mensajeOrden = (base: string, codigo: string, detalle: string, direccion: string) =>
-  `¡Hola! EKONO entregó tu pedido en ${direccion} (${detalle}). Acá tenés tu orden de entrega: ${base}${rutaOrden(codigo)}`;
+/** "tu volquete" si es uno solo; si no, "tu pedido (2× Volquete + Obrador)". */
+function loEntregado(items: { servicio: string; cantidad: number }[]) {
+  const nombre = (servicio: string) => NOMBRE_ITEM[servicio] ?? servicio;
+  const [unico] = items;
+  if (items.length === 1 && unico.cantidad === 1 && ["volquete", "obrador", "bano"].includes(unico.servicio)) return `tu ${nombre(unico.servicio).toLowerCase()}`;
+  return `tu pedido (${items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${nombre(i.servicio)}`).join(" + ")})`;
+}
+
+/** Mensaje de WhatsApp para el cliente con el enlace a su remito. Un archivo no se puede adjuntar desde un enlace de WhatsApp. */
+export const mensajeOrden = (base: string, p: { codigo: string; tipo: string; direccion: string; items: { servicio: string; cantidad: number }[] }, firmado: boolean) =>
+  `¡Hola! ${p.tipo === "recambio" ? "Hicimos el recambio de" : "Entregamos"} ${loEntregado(p.items)} en ${p.direccion.trim()}. Tu remito${firmado ? " firmado" : ""}: ${base}${rutaOrden(p.codigo)}`;
