@@ -266,41 +266,21 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
             Código: <strong className="tracking-wider">{envio.codigo}</strong>
           </p>
+          {/* El pedido ya está guardado: que no parezca que falta mandar el WhatsApp para que valga. */}
+          <p className="mt-5 text-balance text-lg font-bold">Ya está, no tenés que hacer nada más.</p>
           {consulta ? (
-            <p className="mt-4 text-suave">
+            <p className="mt-1 text-suave">
               Te contactamos al {p.whatsapp} para charlar el trabajo, el día y el presupuesto.
             </p>
           ) : (
-          <p className="mt-4 text-suave">
-            Está <strong className="text-texto">pendiente de aprobación</strong>. EKONO revisa disponibilidad y precio
-            {!p.esSanFrancisco && <>, y el costo del traslado a {p.localidad.trim()}</>}, y te escribe por WhatsApp al {p.whatsapp}.
-          </p>
+            <p className="mt-1 text-suave">
+              EKONO revisa disponibilidad y precio
+              {!p.esSanFrancisco && <>, y el costo del traslado a {p.localidad.trim()}</>}, y te confirma por WhatsApp al {p.whatsapp}.
+            </p>
           )}
-          {/* El aviso automático es solo por mail: que el cliente mande el WhatsApp es lo que más rápido ve EKONO. */}
-          <div className="mt-6 w-full rounded-2xl border-2 border-verde bg-sel p-5">
-          <p className="font-display text-lg font-extrabold uppercase text-verde">Último paso</p>
-          <p className="mt-1">
-            {consulta ? "Mandanos el mensaje por WhatsApp y lo coordinamos más rápido." : "Avisanos por WhatsApp y te respondemos más rápido."}{" "}
-            <strong>Ya está escrito: solo tocá enviar.</strong>
-          </p>
-          <a
-            href={enlaceWhatsapp(
-              wapp,
-              consulta
-                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo (${envio.codigo}): ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
-                : `Hola EKONO, acabo de hacer el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
-            )}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-verde px-2 py-5 font-display font-extrabold uppercase text-white shadow-md"
-          >
-            <IconoWhatsapp className="h-5 w-5 shrink-0" />
-            {consulta ? "Coordinar por WhatsApp" : "Avisar por WhatsApp"}
-          </a>
-          </div>
           <Link
             href={`/pedido/${envio.codigo}`}
-            className="mt-3 w-full rounded-xl border-2 border-verde bg-white py-4 font-display font-extrabold uppercase tracking-wide text-verde"
+            className="mt-6 w-full rounded-xl bg-verde py-5 font-display font-extrabold uppercase tracking-wide text-white shadow-md"
           >
             {consulta ? "Ver mi consulta" : "Seguir mi pedido"}
           </Link>
@@ -347,6 +327,20 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           >
             Hacer otro pedido
           </button>
+          <a
+            href={enlaceWhatsapp(
+              wapp,
+              consulta
+                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo (${envio.codigo}): ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
+                : `Hola EKONO, te escribo por el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
+            )}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-6 inline-flex items-center gap-2 py-2 text-[0.95rem] text-suave"
+          >
+            <IconoWhatsapp className="h-5 w-5 shrink-0 text-verde" />
+            <span>¿Alguna duda? <span className="font-semibold text-verde underline">Escribinos por WhatsApp</span></span>
+          </a>
         </div>
       </Marco>
     );
