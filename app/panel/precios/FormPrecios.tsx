@@ -22,6 +22,11 @@ export default function FormPrecios({ actuales }: { actuales: Record<string, num
   const sueltos = numero(p.obrador) + numero(p.bano);
   const combo = numero(p.combo_obrador_bano);
   const comboCaro = combo > 0 && numero(p.obrador) > 0 && numero(p.bano) > 0 && combo >= sueltos;
+  // Cambió el obrador o el baño y el combo quedó como estaba: se avisa y se ofrece el mismo descuento de hoy.
+  const cambio = (item: string) => cambios.some((t) => t.item === item);
+  const olvidoCombo = (cambio("obrador") || cambio("bano")) && !cambio("combo_obrador_bano") && combo > 0 && numero(p.obrador) > 0 && numero(p.bano) > 0;
+  const descuento = (actuales.obrador ?? 0) + (actuales.bano ?? 0) - (actuales.combo_obrador_bano ?? 0);
+  const sugerido = descuento > 0 && sueltos - descuento > 0 && sueltos - descuento !== combo ? sueltos - descuento : null;
 
   return (
     <form
@@ -30,7 +35,8 @@ export default function FormPrecios({ actuales }: { actuales: Record<string, num
         e.preventDefault();
         if (!cambios.length) return;
         const lista = cambios.map((t) => `${t.titulo}: ${pesos(actuales[t.item])} → ${pesos(numero(p[t.item]))}`).join("\n");
-        if (!confirm(`${lista}\n\nLos clientes lo ven enseguida en la web. ¿Guardar?`)) return;
+        const aviso = olvidoCombo ? `\n\nOjo: el combo sigue en ${pesos(combo)}.` : "";
+        if (!confirm(`${lista}${aviso}\n\nLos clientes lo ven enseguida en la web. ¿Guardar?`)) return;
         empezar(async () => {
           setError("");
           setMsg("");
@@ -41,12 +47,12 @@ export default function FormPrecios({ actuales }: { actuales: Record<string, num
       }}
     >
       {ITEMS_TARIFA.map((t) => {
-        const cambio = cambios.includes(t);
+        const cambiado = cambios.includes(t);
         return (
           <label key={t.item} className="flex items-center justify-between gap-3">
             <span>
               <span className="block font-semibold">{t.titulo}</span>
-              {cambio && <span className="block text-xs text-suave">Ahora: {pesos(actuales[t.item])}</span>}
+              {cambiado && <span className="block text-xs text-suave">Ahora: {pesos(actuales[t.item])}</span>}
             </span>
             <span className="flex shrink-0 items-center gap-1.5 text-lg">
               $
@@ -59,17 +65,26 @@ export default function FormPrecios({ actuales }: { actuales: Record<string, num
                   setMsg("");
                   setP((x) => ({ ...x, [t.item]: conPuntos(e.target.value) }));
                 }}
-                className={`w-32 rounded-lg border px-3 py-2 text-right font-semibold outline-none focus:border-verde ${cambio ? "border-verde bg-sel" : "border-borde"}`}
+                className={`w-32 rounded-lg border px-3 py-2 text-right font-semibold outline-none focus:border-verde ${olvidoCombo && t.item === "combo_obrador_bano" ? "border-amber-400 bg-amber-50" : cambiado ? "border-verde bg-sel" : "border-borde"}`}
               />
             </span>
           </label>
         );
       })}
-      {comboCaro && (
-        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <strong>Ojo con el combo:</strong> obrador + baño por separado suman {pesos(sueltos)}. Con el combo a {pesos(combo)} no hay
-          descuento, así que la web deja de ofrecerlo.
-        </p>
+      {(olvidoCombo || comboCaro) && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-amber-950">
+          <p className="font-bold">⚠️ {comboCaro ? "El combo queda sin descuento" : `El combo sigue en ${pesos(combo)}`}</p>
+          {sugerido != null && (
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={() => setP((x) => ({ ...x, combo_obrador_bano: conPuntos(String(sugerido)) }))}
+              className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold disabled:opacity-50"
+            >
+              Cambiar a {pesos(sugerido)}
+            </button>
+          )}
+        </div>
       )}
       {cambios.length > 0 && (
         <button disabled={pendiente} className="w-full rounded-xl bg-verde px-4 py-3 font-bold text-white disabled:opacity-50 sm:w-auto">
