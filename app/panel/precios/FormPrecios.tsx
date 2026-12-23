@@ -35,7 +35,7 @@ export default function FormPrecios({ actuales }: { actuales: Record<string, num
         e.preventDefault();
         if (!cambios.length) return;
         const lista = cambios.map((t) => `${t.titulo}: ${pesos(actuales[t.item])} → ${pesos(numero(p[t.item]))}`).join("\n");
-        const aviso = olvidoCombo ? `\n\nOJO: el combo obrador + baño no cambió, sigue en ${pesos(combo)}.` : "";
+        const aviso = olvidoCombo ? `\n\nOjo: el combo sigue en ${pesos(combo)}.` : "";
         if (!confirm(`${lista}${aviso}\n\nLos clientes lo ven enseguida en la web. ¿Guardar?`)) return;
         empezar(async () => {
           setError("");
@@ -72,23 +72,18 @@ export default function FormPrecios({ actuales }: { actuales: Record<string, num
         );
       })}
       {(olvidoCombo || comboCaro) && (
-        <div role="status" className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <p className="text-base font-bold">⚠️ {olvidoCombo ? "Revisá también el combo" : "Ojo con el combo"}</p>
-          <p className="mt-1">
-            Obrador + baño por separado suman {pesos(sueltos)} y el combo {olvidoCombo ? "sigue" : "queda"} en {pesos(combo)}.{" "}
-            {comboCaro ? "Así no hay descuento y la web deja de ofrecerlo." : `Es un descuento de ${pesos(sueltos - combo)}${descuento > 0 ? ` (hoy es de ${pesos(descuento)})` : ""}.`}
-          </p>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-amber-950">
+          <p className="font-bold">⚠️ {comboCaro ? "El combo queda sin descuento" : `El combo sigue en ${pesos(combo)}`}</p>
           {sugerido != null && (
             <button
               type="button"
               disabled={pendiente}
               onClick={() => setP((x) => ({ ...x, combo_obrador_bano: conPuntos(String(sugerido)) }))}
-              className="mt-3 rounded-lg bg-amber-400 px-4 py-2.5 font-bold text-amber-950 disabled:opacity-50"
+              className="rounded-lg bg-amber-400 px-4 py-2 text-sm font-bold disabled:opacity-50"
             >
-              Poner el combo a {pesos(sugerido)}
+              Cambiar a {pesos(sugerido)}
             </button>
           )}
-          {sugerido != null && <p className="mt-1.5 text-xs">Mantiene el descuento de hoy: {pesos(descuento)}.</p>}
         </div>
       )}
       {cambios.length > 0 && (
