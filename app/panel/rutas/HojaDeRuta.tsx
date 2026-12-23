@@ -51,12 +51,13 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, r
     </button>
   );
 
-  const comun = { camiones, fecha, resaltar, pendiente, correr };
+  const comun = { camiones, fecha, hoy, resaltar, pendiente, correr };
 
   return (
     <div className={`space-y-5 ${pendiente ? "opacity-70" : ""}`}>
       {/* Día */}
       <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-sm font-semibold">Hoja del día</span>
         <button type="button" onClick={() => irA(sumarDias(fecha, -1))} className="rounded-full border border-borde bg-white px-3 py-2 text-sm font-semibold" aria-label="Día anterior">←</button>
         {chip(hoy, "Hoy")}
         {chip(sumarDias(hoy, 1), "Mañana")}
@@ -76,7 +77,10 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, r
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         {/* Sin asignar */}
         <div className="space-y-6">
-          <PorAsignar titulo="Entregas para asignar" vacio="No quedan entregas sin asignar para este día." lista={pendientes.filter((p) => p.tipo !== "retiro")} {...comun} />
+          <p className="rounded-xl bg-aviso px-4 py-3 text-sm">
+            {fecha < hoy ? "Estás viendo un día que ya pasó. Para asignar, elegí hoy o un día que viene." : <>Acá está todo lo pendiente. El camión que toques lo suma a la hoja del <strong>{fechaCorta(fecha)}</strong>.</>}
+          </p>
+          <PorAsignar titulo="Entregas para asignar" vacio="No quedan entregas sin asignar." lista={pendientes.filter((p) => p.tipo !== "retiro")} {...comun} />
           <PorAsignar titulo="Retiros para asignar" lista={pendientes.filter((p) => p.tipo === "retiro")} {...comun} />
           {fecha >= hoy && <VolquetesEnObra lista={enObra} {...comun} />}
         </div>
@@ -92,7 +96,7 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, r
   );
 }
 
-type Comun = { camiones: CamionDia[]; fecha: string; resaltar: string | null; pendiente: boolean; correr: (f: () => Promise<{ ok: boolean; error?: string }>) => void };
+type Comun = { camiones: CamionDia[]; fecha: string; hoy: string; resaltar: string | null; pendiente: boolean; correr: (f: () => Promise<{ ok: boolean; error?: string }>) => void };
 const tarjeta = (resaltada: boolean) => `rounded-2xl border bg-white p-4 ${resaltada ? "border-verde ring-2 ring-verde" : "border-borde"}`;
 const tituloLista = "text-xs font-extrabold uppercase tracking-widest text-verde";
 
@@ -108,27 +112,42 @@ function BotonesCamion({ camiones, pendiente, onElegir }: { camiones: CamionDia[
   );
 }
 
-function PorAsignar({ titulo, vacio, lista, camiones, fecha, resaltar, pendiente, correr }: Comun & { titulo: string; vacio?: string; lista: Pendiente[] }) {
+function PorAsignar({ titulo, vacio, lista, ...comun }: Comun & { titulo: string; vacio?: string; lista: Pendiente[] }) {
   if (!lista.length && !vacio) return null;
+  // Primero lo que ya toca para el día elegido; lo que es para después queda a la vista, más abajo.
+  const despues = lista.filter((p) => !p.loAntesPosible && !p.sinEntregar && p.fecha > comun.fecha);
+  const ahora = lista.filter((p) => !despues.includes(p));
   return (
     <section className="space-y-3">
       <h2 className={tituloLista}>{titulo} · {lista.length}</h2>
       {!lista.length && <p className="rounded-2xl border border-dashed border-borde p-4 text-sm text-suave">{vacio}</p>}
-      {lista.map((p) => (
-        <article key={p.id} className={tarjeta(p.id === resaltar)}>
-          <Encabezado p={p} />
-          <p className="mt-1 text-xs font-semibold">
-            {p.sinEntregar ? <span className="text-red-700">Quedó sin {p.tipo === "retiro" ? "retirar" : "entregar"} el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">{p.tipo === "retiro" ? `Listo para retirar · avisó el ${fechaCorta(p.fecha)}` : "Lo antes posible"}</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}</span>}
-          </p>
-          <BotonesCamion camiones={camiones} pendiente={pendiente} onElegir={(c) => correr(() => asignarPedido(p.id, c, fecha))} />
-          {p.tipo === "retiro" && (
-            <button type="button" disabled={pendiente} onClick={() => confirm("¿Cancelar este retiro? El volquete sigue en obra.") && correr(() => cancelarRetiro(p.id))} className="mt-3 text-xs font-semibold text-red-700">
-              Cancelar retiro
-            </button>
-          )}
-        </article>
-      ))}
+      {ahora.map((p) => <PendienteTarjeta key={p.id} p={p} {...comun} />)}
+      {despues.length > 0 && <h3 className="pt-1 text-sm font-semibold text-suave">Para después del {fechaCorta(comun.fecha)} · {despues.length}</h3>}
+      {despues.map((p) => <PendienteTarjeta key={p.id} p={p} {...comun} />)}
     </section>
+  );
+}
+
+function PendienteTarjeta({ p, camiones, fecha, hoy, resaltar, pendiente, correr }: Comun & { p: Pendiente }) {
+  const retiro = p.tipo === "retiro";
+  // Adelantar una entrega puede estar bien, pero que no pase sin querer.
+  const asignar = (camionId: string) => {
+    if (!p.loAntesPosible && p.fecha > fecha && !confirm(`Es para el ${fechaCorta(p.fecha)}. ¿Lo sumás igual a la hoja del ${fechaCorta(fecha)}?`)) return;
+    correr(() => asignarPedido(p.id, camionId, fecha));
+  };
+  return (
+    <article className={tarjeta(p.id === resaltar)}>
+      <Encabezado p={p} />
+      <p className="mt-1 text-xs font-semibold">
+        {p.sinEntregar ? <span className="text-red-700">Quedó sin {retiro ? "retirar" : "entregar"} el {fechaCorta(p.sinEntregar.fecha)}{p.sinEntregar.camion && ` · ${p.sinEntregar.camion}`}</span> : p.loAntesPosible ? <span className="text-red-700">{retiro ? `Listo para retirar · avisó el ${fechaCorta(p.fecha)}` : "Lo antes posible"}</span> : p.atrasado ? <span className="text-red-700">Atrasado · era para el {fechaCorta(p.fecha)}</span> : <span className="text-suave">Para el {fechaCorta(p.fecha)}{p.fecha === hoy && " (hoy)"}</span>}
+      </p>
+      {fecha >= hoy && <BotonesCamion camiones={camiones} pendiente={pendiente} onElegir={asignar} />}
+      {retiro && (
+        <button type="button" disabled={pendiente} onClick={() => confirm("¿Cancelar este retiro? El volquete sigue en obra.") && correr(() => cancelarRetiro(p.id))} className="mt-3 text-xs font-semibold text-red-700">
+          Cancelar retiro
+        </button>
+      )}
+    </article>
   );
 }
 

@@ -86,14 +86,15 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
     db.from("choferes").select("id, nombre, whatsapp, camion_habitual_id").eq("activo", true).order("creado_en"),
     db.from("dotaciones").select("chofer_id, camion_id").eq("fecha", fecha),
     db.from("pedidos").select(CAMPOS).eq("ruta_fecha", fecha).order("ruta_orden").returns<Fila[]>(),
-    // Lo que falta asignar: confirmado para entregar (entregas, recambios y retiros), de ese día, atrasado o lo antes posible.
+    // Todo lo que falta asignar (entregas, recambios y retiros), sea para el día que sea: muchas veces se
+    // decide el día antes o en el mismo día, así que no depende del día elegido.
     db
       .from("pedidos")
       .select(CAMPOS)
       .eq("estado", "entrega_confirmada")
       .is("suelo_etapa", null) // movimiento de suelo no va en los camiones de reparto
       // También lo que quedó sin entregar en la hoja de un día anterior: vuelve para asignarlo de nuevo.
-      .or(`and(ruta_fecha.is.null,or(lo_antes_posible.eq.true,fecha_solicitada.lte.${fecha}))${fecha >= hoy ? `,ruta_fecha.lt.${hoy}` : ""}`)
+      .or(`ruta_fecha.is.null,ruta_fecha.lt.${hoy}`)
       .order("fecha_solicitada")
       .returns<Fila[]>(),
     // Volquetes en obra, para programar su retiro: los que hace más que están, primero.
@@ -144,7 +145,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
     fecha: f.fecha_solicitada,
     loAntesPosible: f.lo_antes_posible,
     sinEntregar: f.ruta_fecha ? { fecha: f.ruta_fecha, camion: (camiones ?? []).find((c) => c.id === f.camion_id)?.nombre ?? null } : null,
-    atrasado: !f.lo_antes_posible && f.fecha_solicitada < fecha,
+    atrasado: !f.lo_antes_posible && f.fecha_solicitada < hoy,
   }));
 
   return (
