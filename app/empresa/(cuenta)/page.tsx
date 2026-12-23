@@ -8,7 +8,10 @@ import { cantidadItem, estadoInfo, fechaCorta, NOMBRE_ITEM, pesos } from "@/lib/
 import { fechaNumerica, nombrePeriodo, sumarMeses } from "@/lib/cuenta";
 import { saldoEmpresa } from "@/lib/cuentaServidor";
 import { hoyArgentina } from "@/lib/guardarPedido";
+import { estaAbierto, seguimientosPorPedido, volquetesQueQuedan } from "@/lib/seguimiento";
+import { volquetesDe } from "@/lib/recambio";
 import { salirEmpresa } from "./actions";
+import RecambioRapido from "./RecambioRapido";
 
 export default function PortalEmpresa() {
   return (
@@ -24,7 +27,7 @@ const MENSUALES = new Set(["obrador", "bano"]);
 const diaAR = (ts: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Cordoba" }).format(new Date(ts));
 
 type Item = { servicio: string; cantidad: number; meses: number | null };
-type Pedido = { codigo_publico: string; estado: string; suelo_etapa: string | null; lo_antes_posible: boolean; tipo: string | null; direccion: string; fecha_solicitada: string; entregado_en: string | null; pedido_items: Item[] };
+type Pedido = { id: string; codigo_publico: string; estado: string; suelo_etapa: string | null; lo_antes_posible: boolean; tipo: string | null; direccion: string; fecha_solicitada: string; entregado_en: string | null; pedido_items: Item[] };
 
 /** El próximo aniversario mensual de la entrega (cuando arranca un nuevo mes de alquiler). */
 const proximoVencimiento = (desde: string, hoy: string) => {
@@ -43,7 +46,7 @@ async function Contenido() {
     db.from("pagos_empresa").select("fecha, monto").eq("empresa_id", e.id).order("fecha", { ascending: false }).limit(10),
     db
       .from("pedidos")
-      .select("codigo_publico, estado, suelo_etapa, lo_antes_posible, tipo, direccion, fecha_solicitada, entregado_en, pedido_items(servicio, cantidad, meses)")
+      .select("id, codigo_publico, estado, suelo_etapa, lo_antes_posible, tipo, direccion, fecha_solicitada, entregado_en, pedido_items(servicio, cantidad, meses)")
       .eq("cuit", e.cuit)
       .in("estado", ["pendiente_de_aprobacion", "aprobado_pago_anticipado", "entrega_confirmada", "entregado"])
       .order("fecha_solicitada"),
@@ -52,6 +55,7 @@ async function Contenido() {
   const lista = (pedidos ?? []) as Pedido[];
   const enObra = lista.filter((p) => p.estado === "entregado" && p.tipo !== "retiro" && !p.suelo_etapa);
   const enCurso = lista.filter((p) => p.estado !== "entregado");
+  const seguimientos = await seguimientosPorPedido(enObra.filter((p) => volquetesDe(p.pedido_items)).map((p) => p.id));
   const wapp = process.env.EKONO_WAPP ?? "";
   const hoy = hoyArgentina();
 
@@ -77,34 +81,13 @@ async function Contenido() {
       </section>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Link href="/" className="rounded-xl bg-verde px-4 py-3 text-center font-display font-extrabold uppercase tracking-wide text-white">+ Hacer un pedido</Link>
+        <Link href="/empresa/pedir" className="rounded-xl bg-verde px-4 py-3 text-center font-display font-extrabold uppercase tracking-wide text-white">+ Hacer un pedido</Link>
         {wapp && (
           <a href={enlaceWhatsapp(wapp, `Hola EKONO, les escribo de ${e.razonSocial}.`)} target="_blank" rel="noreferrer" className="rounded-xl border-2 border-verde px-4 py-3 text-center font-semibold text-verde">
             Escribirle a EKONO
           </a>
         )}
       </div>
-
-      <section className={caja}>
-        <h2 className={titulo}>Resúmenes de cuenta</h2>
-        {(resumenes ?? []).length === 0 ? (
-          <p className="text-sm text-suave">Todavía no hay resúmenes. Cuando EKONO emita el del mes, lo vas a ver acá.</p>
-        ) : (
-          <ul className="divide-y divide-borde">
-            {(resumenes ?? []).map((r) => (
-              <li key={r.numero}>
-                <Link href={`/empresa/resumen/${r.numero}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-verde">
-                  <span className="font-semibold capitalize">{nombrePeriodo(r.periodo)}</span>
-                  <span className="flex items-center gap-3">
-                    <strong>{pesos(Number(r.total))}</strong>
-                    <span className="text-sm font-semibold text-verde">Ver PDF ›</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <section className={caja}>
         <h2 className={titulo}>En obra ahora</h2>
@@ -114,17 +97,31 @@ async function Contenido() {
           <ul className="divide-y divide-borde">
             {enObra.map((p) => {
               const desde = p.entregado_en ? diaAR(p.entregado_en) : null;
+              const suyos = seguimientos.get(p.id) ?? [];
+              const volquetes = volquetesQueQuedan(p.pedido_items, suyos);
+              const abierto = suyos.find(estaAbierto);
               const mensual = p.pedido_items.find((i) => MENSUALES.has(i.servicio));
               return (
                 <li key={p.codigo_publico}>
                   <Link href={`/pedido/${p.codigo_publico}`} className="block py-2.5 hover:text-verde">
-                    <p className="font-semibold">{detalle(p.pedido_items)}</p>
+                    <p className="font-semibold">{detalle(volquetes ? p.pedido_items.map((i) => (i.servicio === "volquete" ? { ...i, cantidad: volquetes } : i)) : p.pedido_items)}</p>
                     <p className="text-sm text-suave">
                       {p.direccion}
                       {desde && ` · desde ${fechaNumerica(desde)}`}
                       {desde && mensual && ` · próximo vencimiento ${fechaNumerica(proximoVencimiento(desde, hoy))}`}
                     </p>
                   </Link>
+                  {volquetes > 0 && (
+                    <div className="pb-3">
+                      {abierto ? (
+                        <Link href={`/pedido/${abierto.codigo_publico}`} className="block rounded-xl bg-sel px-4 py-3 text-sm font-semibold text-verde">
+                          ✓ {abierto.tipo === "retiro" ? "Retiro" : "Recambio"} pedido · ver cómo va ›
+                        </Link>
+                      ) : (
+                        <RecambioRapido key={volquetes} codigo={p.codigo_publico} volquetes={volquetes} direccion={p.direccion} />
+                      )}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -150,6 +147,27 @@ async function Contenido() {
           </ul>
         </section>
       )}
+
+      <section className={caja}>
+        <h2 className={titulo}>Resúmenes de cuenta</h2>
+        {(resumenes ?? []).length === 0 ? (
+          <p className="text-sm text-suave">Todavía no hay resúmenes. Cuando EKONO emita el del mes, lo vas a ver acá.</p>
+        ) : (
+          <ul className="divide-y divide-borde">
+            {(resumenes ?? []).map((r) => (
+              <li key={r.numero}>
+                <Link href={`/empresa/resumen/${r.numero}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-verde">
+                  <span className="font-semibold capitalize">{nombrePeriodo(r.periodo)}</span>
+                  <span className="flex items-center gap-3">
+                    <strong>{pesos(Number(r.total))}</strong>
+                    <span className="text-sm font-semibold text-verde">Ver PDF ›</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {(pagos ?? []).length > 0 && (
         <section className={caja}>
