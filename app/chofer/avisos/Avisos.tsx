@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { activarAvisos, desactivarAvisos, probarAviso } from "../actions";
 import { suscripcionActual } from "../suscripcion";
 
@@ -19,18 +20,27 @@ async function mirar(): Promise<Estado> {
   return (await suscripcionActual()) ? "activo" : "apagado";
 }
 
-export default function Avisos({ clave }: { clave: string | null }) {
+/** `enHoja`: el cartel de la hoja de ruta, que solo aparece mientras falta activarlos. */
+export default function Avisos({ clave, enHoja = false }: { clave: string | null; enHoja?: boolean }) {
   const [estado, setEstado] = useState<Estado>("cargando");
   const [ocupado, setOcupado] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
     let vivo = true;
-    mirar().then((e) => vivo && setEstado(e), () => vivo && setEstado("no"));
+    mirar().then(
+      async (e) => {
+        if (vivo) setEstado(e);
+        // El celular ya dio permiso: se vuelve a anotar, por si la oficina le generó un acceso nuevo.
+        const s = e === "activo" && clave ? await suscripcionActual() : null;
+        if (s) await activarAvisos(JSON.parse(JSON.stringify(s))).catch(() => {});
+      },
+      () => vivo && setEstado("no"),
+    );
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [clave]);
 
   const hacer = async (f: () => Promise<string>) => {
     setOcupado(true);
@@ -56,7 +66,8 @@ export default function Avisos({ clave }: { clave: string | null }) {
       const r = await activarAvisos(JSON.parse(JSON.stringify(s)));
       if (!r.ok) await s.unsubscribe();
       exigir(r);
-      return "✓ Avisos activados.";
+      exigir(await probarAviso());
+      return "✓ Listo. Te mandamos un aviso de prueba.";
     });
   const desactivar = () =>
     hacer(async () => {
@@ -67,6 +78,26 @@ export default function Avisos({ clave }: { clave: string | null }) {
       }
       return "Avisos desactivados.";
     });
+
+  if (enHoja) {
+    if (!clave) return null;
+    if (msg?.ok) return <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 font-semibold text-emerald-900">{msg.texto}</p>;
+    if (estado !== "apagado" && estado !== "instalar") return null;
+    const boton = "shrink-0 rounded-xl bg-verde px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50";
+    return (
+      <div className="rounded-2xl border-2 border-verde bg-white px-4 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-bold">🔔 Que te avise cuando te sumen una parada</p>
+          {estado === "instalar" ? (
+            <Link href="/chofer/avisos" className={boton}>Ver cómo</Link>
+          ) : (
+            <button type="button" disabled={ocupado} onClick={activar} className={boton}>{ocupado ? "Activando…" : "Activar"}</button>
+          )}
+        </div>
+        {msg && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{msg.texto}</p>}
+      </div>
+    );
+  }
 
   const caja = "rounded-2xl border border-borde bg-white p-4";
   if (!clave) return <p className={`${caja} text-suave`}>Los avisos todavía no están disponibles.</p>;
