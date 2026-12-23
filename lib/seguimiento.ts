@@ -31,6 +31,19 @@ export async function seguimientosDe(origenId: string) {
   return (data ?? []) as Seguimiento[];
 }
 
+/** Recambios y retiros de varios pedidos, agrupados por pedido original. */
+export async function seguimientosPorPedido(ids: string[]) {
+  const mapa = new Map<string, Seguimiento[]>();
+  if (!ids.length) return mapa;
+  const { data, error } = await supabaseAdmin()
+    .from("pedidos")
+    .select("id, codigo_publico, tipo, estado, pedido_origen_id, pedido_items(servicio, cantidad)")
+    .in("pedido_origen_id", ids);
+  if (error) throw new Error(error.message);
+  for (const s of data ?? []) mapa.set(s.pedido_origen_id, [...(mapa.get(s.pedido_origen_id) ?? []), s as Seguimiento]);
+  return mapa;
+}
+
 type Origen = {
   id: string; tipo_cliente: string; razon_social: string | null; cuit: string | null; empresa_id: string | null; direccion: string; indicaciones: string | null;
   es_en_san_francisco: boolean; localidad: string | null; ubicacion_volquete: string | null; latitud: number | null; longitud: number | null;

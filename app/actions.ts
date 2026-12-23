@@ -5,6 +5,7 @@ import { avisarPedidoNuevo } from "@/lib/aviso";
 import { hoyArgentina, insertarPedido } from "@/lib/guardarPedido";
 import { type ControlEnvio, demasiadoRapido, esProgramaAutomatico, huellaConexion, limitePorHora } from "@/lib/antispam";
 import { codigoPublico } from "@/lib/codigo";
+import { empresaActual, type EmpresaSesion } from "@/lib/portal";
 
 export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
 
@@ -14,12 +15,29 @@ const PASOS_SUELO = ["servicio", "detalle", "direccion", "contacto"];
 const ERROR_GENERICO = "No pudimos guardar el pedido. Probá de nuevo o escribinos por WhatsApp.";
 
 export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Promise<ResultadoPedido> {
+  return procesarPedido(entrada, control, null);
+}
+
+/** Pedido desde el portal: la empresa sale de su sesión, nunca de lo que mande el navegador. */
+export async function crearPedidoEmpresa(entrada: Pedido, control?: ControlEnvio): Promise<ResultadoPedido> {
+  const empresa = await empresaActual();
+  if (!empresa) return { ok: false, error: "Se cerró tu cuenta en este dispositivo. Volvé a entrar con el enlace que te mandó EKONO." };
+  return procesarPedido(entrada, control, empresa);
+}
+
+async function procesarPedido(entrada: Pedido, control: ControlEnvio | undefined, sesion: EmpresaSesion | null): Promise<ResultadoPedido> {
   // Campo trampa completo: es un programa. Se le responde como si nada, sin guardar ni avisar.
   if (esProgramaAutomatico(control)) return { ok: true, codigo: codigoPublico() };
-  if (demasiadoRapido(control)) return { ok: false, error: "Revisá los datos un momento y volvé a tocar Enviar." };
+  // Con la cuenta abierta los datos ya vienen completos: puede ser rápido de verdad.
+  if (!sesion && demasiadoRapido(control)) return { ok: false, error: "Revisá los datos un momento y volvé a tocar Enviar." };
 
   // Desde la app se pide de a un volquete (varios se cargan desde el panel).
   const p: Pedido = { ...entrada, volquetesCantidad: 1 };
+  if (sesion) {
+    Object.assign(p, { tipoCliente: "empresa", razonSocial: sesion.razonSocial, cuit: sesion.cuit });
+    if (sesion.cuentaCorriente) p.pago = "cuenta_corriente";
+    else if (p.pago === "cuenta_corriente") p.pago = "transferencia";
+  }
   // Particulares: se paga en efectivo al recibir (otra forma se coordina por WhatsApp).
   if (p.tipoCliente !== "empresa") p.pago = "efectivo";
   const consulta = Array.isArray(p.servicios) && soloSuelo(p.servicios);
@@ -37,7 +55,8 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
     if (Object.keys(errores).length) return { ok: false, error: Object.values(errores)[0] };
   }
   const conexion = await huellaConexion();
-  const limite = await limitePorHora(soloDigitos(p.whatsapp), conexion);
+  // Empresa identificada: sin límite por hora (puede pedir para varias obras el mismo día).
+  const limite = sesion ? null : await limitePorHora(soloDigitos(p.whatsapp), conexion);
   if (limite) return { ok: false, error: limite };
 
   const empresa = p.tipoCliente === "empresa";
