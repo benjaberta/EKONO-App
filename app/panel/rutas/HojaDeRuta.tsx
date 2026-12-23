@@ -7,7 +7,8 @@ import { NOMBRE_ITEM, fechaCorta, pesos, waCliente } from "@/lib/panel";
 import { ACCION, cobraEfectivo, cobro, mapaParada, textoAgregado, textoHoja, type Parada } from "@/lib/rutas";
 import { asignarPedido, cancelarRetiro, guardarDotacion, moverParada, programarRetiro, quitarDeRuta } from "./actions";
 
-type Chofer = { id: string; nombre: string; whatsapp: string };
+/** `conApp`: ya tiene acceso a la app del chofer, así que ve su hoja ahí. */
+type Chofer = { id: string; nombre: string; whatsapp: string; conApp: boolean };
 export type CamionDia = { id: string; nombre: string; choferes: Chofer[]; paradas: Parada[] };
 export type Pendiente = Parada & { fecha: string; loAntesPosible: boolean; atrasado: boolean; sinEntregar: { fecha: string; camion: string | null } | null };
 
@@ -303,7 +304,12 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
 
       {c.paradas.length > 0 && (
         <div className="mt-3 space-y-2 border-t border-borde pt-3">
-          {c.choferes.map((ch) => (
+          {c.choferes.map((ch) => ch.conApp ? (
+            <p key={ch.id} className="text-sm text-suave">
+              <strong className="text-texto">{ch.nombre}</strong> ve esta hoja en su app.{" "}
+              <a href={wa(ch.whatsapp, texto)} target="_blank" rel="noreferrer" className="underline underline-offset-2">Mandarla igual por WhatsApp</a>
+            </p>
+          ) : (
             <a key={ch.id} href={wa(ch.whatsapp, texto)} target="_blank" rel="noreferrer" className="block rounded-xl bg-verde px-4 py-2.5 text-center font-display text-sm font-extrabold uppercase tracking-wide text-white">
               Mandar hoja a {ch.nombre}
             </a>

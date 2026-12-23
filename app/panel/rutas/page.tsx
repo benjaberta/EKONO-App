@@ -83,7 +83,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
 
   const [{ data: camiones }, { data: choferes }, { data: dotaciones }, { data: delDia }, { data: sinAsignar }, { data: entregados }] = await Promise.all([
     db.from("camiones").select("id, nombre").eq("activo", true).order("orden").order("creado_en"),
-    db.from("choferes").select("id, nombre, whatsapp, camion_habitual_id").eq("activo", true).order("creado_en"),
+    db.from("choferes").select("id, nombre, whatsapp, camion_habitual_id, acceso_hash").eq("activo", true).order("creado_en"),
     db.from("dotaciones").select("chofer_id, camion_id").eq("fecha", fecha),
     db.from("pedidos").select(CAMPOS).eq("ruta_fecha", fecha).order("ruta_orden").returns<Fila[]>(),
     // Todo lo que falta asignar (entregas, recambios y retiros), sea para el día que sea: muchas veces se
@@ -137,7 +137,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
           ? dot.some((d) => d.camion_id === c.id && d.chofer_id === ch.id)
           : ch.camion_habitual_id === c.id && !ocupado.has(ch.id),
       )
-      .map((ch) => ({ id: ch.id, nombre: ch.nombre, whatsapp: ch.whatsapp })),
+      .map((ch) => ({ id: ch.id, nombre: ch.nombre, whatsapp: ch.whatsapp, conApp: ch.acceso_hash != null })),
     paradas: (delDia ?? []).filter((p) => p.camion_id === c.id).map(aParada),
   }));
   const pendientes: Pendiente[] = (sinAsignar ?? []).map((f) => ({
@@ -154,7 +154,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold uppercase">Hojas de ruta</h1>
-          <p className="mt-1 text-sm text-suave">Asigná las entregas y los retiros a cada camión, ordená la recorrida y mandásela al chofer por WhatsApp.</p>
+          <p className="mt-1 text-sm text-suave">Asigná las entregas y los retiros a cada camión y ordená la recorrida.</p>
         </div>
         <Link href="/panel/rutas/choferes" className="text-sm font-semibold text-verde">Choferes y camiones →</Link>
       </div>
@@ -170,7 +170,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
           pendientes={primero(pendientes)}
           enObra={primero(enObra)}
           resaltar={resaltar}
-          choferes={(choferes ?? []).map((c) => ({ id: c.id, nombre: c.nombre, whatsapp: c.whatsapp }))}
+          choferes={(choferes ?? []).map((c) => ({ id: c.id, nombre: c.nombre, whatsapp: c.whatsapp, conApp: c.acceso_hash != null }))}
         />
       )}
     </div>
