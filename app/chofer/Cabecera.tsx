@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Logo from "@/components/Logo";
+import { IconoWhatsapp } from "@/components/Iconos";
+import { enlaceWhatsapp } from "@/lib/empresa";
 
 const SECCIONES = [
   { href: "/chofer", texto: "Hoja" },
@@ -11,7 +13,7 @@ const SECCIONES = [
 ];
 
 /** Encabezado con las secciones (como el panel) y la oficina siempre a mano. */
-export default function Cabecera({ tel }: { tel: string }) {
+export default function Cabecera({ wapp }: { wapp: string }) {
   const ruta = usePathname();
   const conSesion = SECCIONES.some((s) => s.href === ruta); // en Ingresar y en la práctica no hay secciones
   return (
@@ -22,9 +24,9 @@ export default function Cabecera({ tel }: { tel: string }) {
             <Logo className="h-9 w-auto" />
             <span className="font-display text-sm font-extrabold uppercase tracking-widest text-white/85">Chofer</span>
           </div>
-          {tel && ruta !== "/chofer/practica" && (
-            <a href={`tel:${tel}`} aria-label="Llamar a la oficina" className="whitespace-nowrap rounded-full bg-white px-3.5 py-2 text-sm font-bold text-verde">
-              📞 Oficina
+          {wapp && ruta !== "/chofer/practica" && (
+            <a href={enlaceWhatsapp(wapp)} target="_blank" rel="noreferrer" aria-label="WhatsApp de la oficina" className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 py-2 text-sm font-bold text-verde">
+              <IconoWhatsapp className="h-5 w-5" /> Oficina
             </a>
           )}
         </div>

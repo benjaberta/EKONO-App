@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function ChoferLayout({ children }: LayoutProps<"/chofer">) {
   return (
     <div className="min-h-dvh bg-[#f5f8f5]">
-      <Cabecera tel={process.env.EKONO_TEL ?? ""} />
+      <Cabecera wapp={process.env.EKONO_WAPP ?? ""} />
       <div className="mx-auto max-w-xl px-4 py-5">{children}</div>
     </div>
   );
