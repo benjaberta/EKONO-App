@@ -37,7 +37,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(
     self.registration.showNotification(a.titulo || "EKONO Chofer", {
       body: a.texto || "Tenés novedades en tu hoja de ruta.",
-      icon: "/icon-192.png",
+      icon: "/chofer-icon-192.png",
       tag: a.tag || "ekono",
       renotify: true,
       data: { url: a.url || "/chofer" },

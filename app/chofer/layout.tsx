@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Cabecera from "./Cabecera";
 
 export const metadata: Metadata = {
@@ -9,7 +9,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   manifest: "/chofer/manifest.webmanifest",
   appleWebApp: { capable: true, title: "EKONO Chofer", statusBarStyle: "default" },
+  // Ícono propio (negro con verde) para distinguirla de la app de pedidos y del panel.
+  icons: { icon: "/chofer-icon-192.png", apple: "/chofer-apple-icon.png" },
 };
+
+export const viewport: Viewport = { themeColor: "#1b1919" };
 
 export default function ChoferLayout({ children }: LayoutProps<"/chofer">) {
   return (
