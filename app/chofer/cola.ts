@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { DatosOrden } from "@/lib/orden";
 import { marcarHecha } from "./actions";
+import { enviarFotos } from "./fotos";
 
 // Entregas hechas que todavía no llegaron a la oficina. Se guardan en el celular (con la firma) antes
 // de mandarlas: si no hay señal, o el celular cierra la app al abrir WhatsApp, no se pierde nada y
@@ -66,7 +67,7 @@ export function usePorEnviar(): Envio[] {
 
 export function agregarEnvio(e: Envio) {
   guardar([...lista().filter((x) => x.id !== e.id), e]);
-  void enviarPendientes();
+  void enviarPendientes().then(enviarFotos);
 }
 
 export const descartarEnvio = (id: string) => guardar(lista().filter((x) => x.id !== id));

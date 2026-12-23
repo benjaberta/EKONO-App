@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { NOMBRE_ITEM } from "@/lib/panel";
 import { SIN_CLIENTE, tituloOrden, type DatosOrden } from "@/lib/orden";
 import type { ParadaChofer } from "./Paradas";
+import Foto from "./Foto";
 
 /**
  * La orden de entrega en el celular del chofer: quien recibe ve qué se le entrega, firma con el
@@ -26,13 +27,14 @@ export default function FirmaOrden({
   whatsapp: (firmado: boolean) => string;
   /** En práctica no se abre WhatsApp. */
   practica: boolean;
-  onConfirmar: (orden: DatosOrden) => void;
+  onConfirmar: (orden: DatosOrden, conFoto: boolean) => void;
   onVolver: () => void;
 }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const dibujando = useRef(false);
   const [firmado, setFirmado] = useState(false);
   const [recibio, setRecibio] = useState("");
+  const [conFoto, setConFoto] = useState(false);
 
   // El lienzo se ajusta a la pantalla (nítido en celulares) la primera vez que se toca.
   const preparar = () => {
@@ -156,11 +158,12 @@ export default function FirmaOrden({
         className="w-full rounded-lg border border-borde bg-white px-3 py-3"
         aria-label="Nombre de quien recibe"
       />
+      <Foto id={p.id} practica={practica} onCambio={setConFoto} />
       {/* Un solo toque: marca la entrega y abre WhatsApp con la orden para el cliente. */}
       {listoParaFirmar ? (
         <a href={whatsapp(true)} target="_blank" rel="noreferrer" onClick={(e) => {
           if (practica) e.preventDefault();
-          onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() });
+          onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() }, conFoto);
         }} className={`${confirmar} block text-center`}>
           ✓ {verbo} y mandar orden
         </a>
@@ -176,7 +179,7 @@ export default function FirmaOrden({
         onClick={(e) => {
           if (pendiente || practica) e.preventDefault();
           if (pendiente) return;
-          onConfirmar({ sinFirma: SIN_CLIENTE });
+          onConfirmar({ sinFirma: SIN_CLIENTE }, conFoto);
         }}
         className="block w-full rounded-xl border-2 border-verde bg-white px-4 py-3 text-center font-bold text-verde"
       >

@@ -71,12 +71,13 @@ export type Carga = {
   choferId: string | null;
   estacion: string | null;
   nota: string | null;
+  desdeApp: boolean; // la cargó el chofer desde el celular
 };
 
 export async function cargasEntre(desde: string, hasta: string, camionId?: string): Promise<Carga[]> {
   let q = supabaseAdmin()
     .from("cargas_gasoil")
-    .select("id, camion_id, fecha, litros, importe, km, chofer_id, estacion, nota")
+    .select("id, camion_id, fecha, litros, importe, km, chofer_id, estacion, nota, desde_app")
     .gte("fecha", desde)
     .lte("fecha", hasta)
     .order("fecha", { ascending: false })
@@ -93,6 +94,7 @@ export async function cargasEntre(desde: string, hasta: string, camionId?: strin
     choferId: c.chofer_id,
     estacion: c.estacion,
     nota: c.nota,
+    desdeApp: c.desde_app,
   }));
 }
 

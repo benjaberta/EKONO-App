@@ -6,6 +6,7 @@ import { NOMBRE_ITEM, pesos, waCliente } from "@/lib/panel";
 import { ACCION, HORARIO, mapaParada, type Parada, cobraEfectivo } from "@/lib/rutas";
 import { reportarProblema } from "./actions";
 import { agregarEnvio, descartarEnvio, type Envio, haySenal, reintentarEnvio, usePorEnviar } from "./cola";
+import { fotoLista } from "./fotos";
 import { useEntregasNuevas } from "./nuevas";
 import FirmaOrden from "./FirmaOrden";
 import { mensajeOrden, numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
@@ -27,6 +28,11 @@ export default function Paradas({ paradas, soloVer, fecha, base, practica }: { p
   const porEnviar = usePorEnviar();
   const envioDe = (p: Parada) => (soloVer || practica ? undefined : porEnviar.find((e) => e.id === p.id));
   const hechas = paradas.filter((p) => hecha(p) || (envioDe(p) && !envioDe(p)!.error)).length;
+  // Adelante lo que falta (al final lo que no se pudo), después lo hecho. El número es el de la hoja.
+  const lugar = (p: ParadaChofer) => (hecha(p) ? 3 : envioDe(p) && !envioDe(p)!.error ? 2 : p.problema ? 1 : 0);
+  const orden = soloVer ? paradas : [...paradas].sort((a, b) => lugar(a) - lugar(b));
+  const proxima = !soloVer && orden.length && lugar(orden[0]) < 2 ? orden[0].id : null;
+  const rendir = paradas.reduce((n, p) => n + (hecha(p) ? (p.cobrado ?? 0) : (envioDe(p)?.cobrado ?? 0)), 0);
   const { nuevas, marcarVistas } = useEntregasNuevas(paradas.map((p) => p.id), fecha, !soloVer && !practica);
   if (!paradas.length)
     return <p className="rounded-2xl border border-dashed border-borde bg-white p-5 text-center text-suave">{soloVer ? "Todavía no hay entregas para mañana." : "No tenés entregas por ahora. Si te agregan alguna, aparece acá sola."}</p>;
@@ -53,19 +59,26 @@ export default function Paradas({ paradas, soloVer, fecha, base, practica }: { p
           </div>
         </div>
       )}
+      {!soloVer && rendir > 0 && (
+        <p className="flex items-baseline justify-between gap-3 rounded-2xl border border-borde bg-white px-4 py-3">
+          <span className="font-semibold">💵 Tenés que rendir</span>
+          <span className="font-display text-2xl font-extrabold">{pesos(rendir)}</span>
+        </p>
+      )}
       <ol className="space-y-3">
-        {paradas.map((p, i) => (
-          <Tarjeta key={p.id} p={p} n={i + 1} soloVer={soloVer} envio={envioDe(p)} nueva={nuevas.includes(p.id)} base={base} practica={practica} />
+        {orden.map((p) => (
+          <Tarjeta key={p.id} p={p} n={paradas.indexOf(p) + 1} proxima={p.id === proxima} soloVer={soloVer} envio={envioDe(p)} nueva={nuevas.includes(p.id)} base={base} practica={practica} />
         ))}
       </ol>
     </div>
   );
 }
 
-function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaChofer; envio?: Envio; n: number; soloVer: boolean; nueva: boolean; base: string; practica?: Practica }) {
+function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: ParadaChofer; envio?: Envio; n: number; proxima: boolean; soloVer: boolean; nueva: boolean; base: string; practica?: Practica }) {
   const router = useRouter();
   const [pendiente, empezar] = useTransition();
   const [paso, setPaso] = useState<"" | "cobro" | "firma" | "retiro" | "problema">("");
+  const [abierta, setAbierta] = useState(false); // las que no son la próxima se abren al tocarlas
   const [aviso, setAviso] = useState(""); // solo en práctica: qué haría el botón de verdad
   // Lo cobrado se elige antes de firmar la orden.
   const [cobrado, setCobrado] = useState<number | null>(null);
@@ -94,11 +107,12 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
     });
 
   // La entrega se guarda primero en el celular y de ahí se manda: sin señal no se pierde.
-  const hacer = (cobro: number | null, orden: Envio["orden"]) => {
+  const hacer = (cobro: number | null, orden: Envio["orden"], conFoto = false) => {
     if (practica) {
       setPaso("");
       return practica.hacer(p.id, cobro);
     }
+    if (conFoto) fotoLista(p.id);
     agregarEnvio({ id: p.id, codigo: p.codigo, cobrado: cobro, orden, hechoEn: new Date().toISOString() });
     setPaso("");
   };
@@ -109,47 +123,57 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
   };
   /** En práctica no se llama ni se escribe a nadie: se cuenta qué pasaría. */
   const enPractica = (texto: string) => (practica ? (e: React.MouseEvent) => (e.preventDefault(), setAviso(texto)) : undefined);
-  const guardada = !!envio && !envio.error && !listo;
+  const guardada = !!envio && !envio.error;
+
+  // Con un paso empezado no se cierra, aunque la oficina cambie el orden.
+  const desplegada = proxima || soloVer || abierta || paso !== "";
 
   const boton = "flex-1 whitespace-nowrap rounded-xl border border-borde bg-white px-2 py-3 text-center text-sm font-bold";
 
+  // Hecha: una línea. Al tocarla se ve la orden.
+  if (listo)
+    return (
+      <li id={`entrega-${p.id}`} className="scroll-mt-4 rounded-2xl border border-emerald-200 bg-white">
+        <details open={!!practica && !esRetiro}>
+          <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-verde text-sm font-bold text-white">✓</span>
+            <span className="min-w-0 flex-1 truncate font-semibold">{p.direccion}</span>
+            <span className="shrink-0 text-sm font-bold text-suave">{efectivo ? (p.cobrado != null ? pesos(p.cobrado) : "No cobraste") : verbo}</span>
+          </summary>
+          <div className="space-y-1 border-t border-borde px-4 py-3 text-sm">
+            <p className="font-semibold">{que} · {p.nombre}</p>
+            {practica && !esRetiro && <p>Con un pedido real, acá se abre WhatsApp con la orden lista: solo tocás Enviar.</p>}
+            {p.orden != null && (
+              <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-bold">
+                <span className="text-suave">{tituloOrden(p.tipo)} Nº {numeroOrden(p.orden)}</span>
+                <a href={rutaOrden(p.codigo)} target="_blank" rel="noreferrer" className="py-1 text-verde underline">Ver</a>
+                <a href={waOrden(false)} target="_blank" rel="noreferrer" className="py-1 text-verde underline">Volver a mandar</a>
+              </p>
+            )}
+          </div>
+        </details>
+      </li>
+    );
+
   return (
-    <li id={`entrega-${p.id}`} className={`scroll-mt-4 rounded-2xl border bg-white p-4 ${listo ? "border-emerald-200 opacity-75" : p.problema ? "border-red-300" : nueva ? "border-2 border-amber-400" : "border-borde"}`}>
+    <li id={`entrega-${p.id}`} className={`scroll-mt-4 rounded-2xl border bg-white p-4 ${p.problema ? "border-red-300" : nueva ? "border-2 border-amber-400" : proxima ? "border-2 border-verde" : "border-borde"}`}>
       <div className="flex items-start gap-3">
-        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ${listo ? "bg-verde text-white" : "bg-[#f5f8f5]"}`}>{listo ? "✓" : n}</span>
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-bold ${proxima ? "bg-verde text-white" : "bg-[#f5f8f5]"}`}>{n}</span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            {nueva && !listo && <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-extrabold tracking-wide text-amber-950">NUEVA</span>}
+            {proxima && <span className="w-full font-display text-xs font-extrabold uppercase tracking-widest text-verde">Próxima</span>}
+            {nueva && <span className="rounded-md bg-amber-400 px-2 py-0.5 text-xs font-extrabold tracking-wide text-amber-950">NUEVA</span>}
             <span className={`rounded-md px-2 py-0.5 text-xs font-extrabold tracking-wide ${COLOR[p.tipo] ?? COLOR.nuevo}`}>{ACCION[p.tipo] ?? "ENTREGA"}</span>
             <span className="font-bold">{que}</span>
           </div>
-          <p className="mt-1 text-lg font-semibold leading-snug">{p.direccion}{p.localidad && p.localidad !== "San Francisco" ? `, ${p.localidad}` : ""}</p>
+          <p className={`mt-1 font-semibold leading-snug ${proxima ? "text-2xl" : "text-lg"}`}>{p.direccion}{p.localidad && p.localidad !== "San Francisco" ? `, ${p.localidad}` : ""}</p>
           {p.indicaciones && <p className="mt-0.5 font-medium">{p.indicaciones}</p>}
           <p className="mt-1 text-texto/80">
             {p.nombre}
             {p.ubicacionVolquete ? ` · ${p.ubicacionVolquete === "calle" ? "en la calle" : "adentro del terreno"}` : ""}
             {HORARIO[p.horario] ? ` · ${HORARIO[p.horario]}` : ""}
           </p>
-          {listo ? (
-            <div className="mt-2 space-y-1 rounded-lg bg-[#f5f8f5] px-3 py-2 text-sm font-bold text-suave">
-              <p>{efectivo ? (p.cobrado != null ? `Cobraste ${pesos(p.cobrado)}` : "No cobraste") : `${verbo} ✓`}</p>
-              {practica && !esRetiro && <p className="font-normal">Con un pedido real, acá se abre WhatsApp con la orden lista: solo tocás Enviar.</p>}
-              {p.orden != null && (
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span>{tituloOrden(p.tipo)} Nº {numeroOrden(p.orden)}</span>
-                  <a href={rutaOrden(p.codigo)} target="_blank" rel="noreferrer" className="text-verde underline">Ver</a>
-                  <a
-                    href={waOrden(false)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-verde underline"
-                  >
-                    Volver a mandar
-                  </a>
-                </p>
-              )}
-            </div>
-          ) : efectivo ? (
+          {efectivo ? (
             <div className="mt-2 rounded-xl border-2 border-amber-400 bg-amber-50 px-3 py-2 text-amber-950">
               <p className="text-xs font-extrabold uppercase tracking-widest">💵 Cobrar al {esRetiro ? "retirar" : "entregar"}</p>
               <p className="font-display text-2xl font-extrabold">{p.total != null ? pesos(p.total) : "Preguntá el monto"}</p>
@@ -161,14 +185,14 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
               <p className="text-sm font-semibold">{p.formaPago === "transferencia" ? "Paga por transferencia" : p.formaPago === "efectivo" ? "Sin cargo" : "Cuenta corriente"}</p>
             </div>
           )}
-          {p.problema && !listo && <p className="mt-2 text-sm font-semibold text-red-700">Avisaste: {p.problema.replace(/^[^:]*:\s*/, "")}</p>}
+          {p.problema && <p className="mt-2 text-sm font-semibold text-red-700">Avisaste: {p.problema.replace(/^[^:]*:\s*/, "")}</p>}
         </div>
       </div>
 
       {guardada && (
         <p className="mt-3 rounded-lg bg-sky-50 px-3 py-2 text-sm font-bold text-sky-950">✓ {verbo} · guardado en el celular, enviando a la oficina…</p>
       )}
-      {envio?.error && !listo && (
+      {envio?.error && (
         <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
           <p className="font-bold">No se pudo guardar: {envio.error}</p>
           <div className="mt-1 flex gap-4 font-bold">
@@ -178,7 +202,12 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
         </div>
       )}
 
-      {!listo && !envio && (
+      {!envio && !desplegada && (
+        <button type="button" onClick={() => setAbierta(true)} className="mt-3 w-full rounded-xl border border-borde py-2.5 text-sm font-bold">
+          Hacer esta ahora
+        </button>
+      )}
+      {!envio && desplegada && (
         <>
           <div className="mt-3 flex flex-wrap gap-2">
             <a href={mapaParada(p)} target="_blank" rel="noreferrer" className={`${boton} basis-full`}>📍 Cómo llegar</a>
@@ -243,7 +272,7 @@ function Tarjeta({ p, n, soloVer, envio, nueva, base, practica }: { p: ParadaCho
               pendiente={pendiente}
               whatsapp={waOrden}
               practica={!!practica}
-              onConfirmar={(orden) => hacer(efectivo ? cobrado : null, orden)}
+              onConfirmar={(orden, conFoto) => hacer(efectivo ? cobrado : null, orden, conFoto)}
               onVolver={() => setPaso(efectivo ? "cobro" : "")}
             />
           )}

@@ -27,3 +27,32 @@ self.addEventListener("fetch", (e) => {
     );
   }
 });
+
+// Avisos al chofer: llegan aunque la app esté cerrada.
+self.addEventListener("push", (e) => {
+  let a = {};
+  try {
+    a = e.data ? e.data.json() : {};
+  } catch {}
+  e.waitUntil(
+    self.registration.showNotification(a.titulo || "EKONO Chofer", {
+      body: a.texto || "Tenés novedades en tu hoja de ruta.",
+      icon: "/icon-192.png",
+      tag: a.tag || "ekono",
+      renotify: true,
+      data: { url: a.url || "/chofer" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/chofer", self.location.origin).href;
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ventanas) => {
+      const abierta = ventanas.find((v) => new URL(v.url).pathname.startsWith("/chofer"));
+      if (!abierta) return self.clients.openWindow(url);
+      return abierta.focus().then((v) => v.navigate(url)).catch(() => self.clients.openWindow(url));
+    }),
+  );
+});

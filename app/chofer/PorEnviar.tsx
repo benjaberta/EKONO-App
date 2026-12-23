@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { enviarFotos } from "./fotos";
 import { descartarEnvio, enviarPendientes, reintentarEnvio, usePorEnviar } from "./cola";
 
 const CADA_MS = 15_000;
@@ -13,7 +14,7 @@ export default function PorEnviar({ enHoja }: { enHoja: string[] }) {
   const rechazadas = envios.filter((e) => e.error && !enHoja.includes(e.id));
 
   useEffect(() => {
-    const tic = () => void enviarPendientes();
+    const tic = () => void enviarPendientes().then(enviarFotos);
     const alVolver = () => document.visibilityState === "visible" && tic();
     tic();
     const id = setInterval(tic, CADA_MS);

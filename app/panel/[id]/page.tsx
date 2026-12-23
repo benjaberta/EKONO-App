@@ -88,6 +88,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
     ? await db.storage.from("comprobantes").createSignedUrl(p.comprobante_path, 600)
     : { data: null };
 
+  const { data: foto } = p.foto_path ? await db.storage.from("fotos-entrega").createSignedUrl(p.foto_path, 600) : { data: null };
+
   const suelo = p.suelo_etapa as EtapaSuelo | null; // movimiento de suelo: gestión aparte
   const info = suelo ? etapaInfo(suelo) : estadoInfo(p.estado);
   const origen = p.pedido_origen as { id: string; codigo_publico: string } | null;
@@ -185,6 +187,9 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
                     <span className="block text-sm text-suave">{orden.recibio ? `Firmó ${orden.recibio}` : `Sin firma · ${orden.sin_firma}`}</span>
                   </dd>
                 </div>
+              )}
+              {foto && (
+                <div className={fila}><dt className="text-suave">Foto</dt><dd><a href={foto.signedUrl} target="_blank" rel="noreferrer" className="font-semibold text-verde">Ver cómo quedó</a></dd></div>
               )}
               {p.problema && p.estado === "entrega_confirmada" && (
                 <div className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800">⚠ No se pudo — {p.problema}</div>
