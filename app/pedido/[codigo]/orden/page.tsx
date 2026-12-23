@@ -12,6 +12,9 @@ import Imprimir from "@/components/Imprimir";
 
 export const metadata: Metadata = {
   title: "Orden de entrega · EKONO",
+  description: "Tocá para ver tu remito.",
+  // La tarjeta que se ve en WhatsApp. Es fija: cuando el chofer la manda, la orden puede no haber llegado todavía.
+  openGraph: { type: "website", locale: "es_AR", siteName: "EKONO", title: "Orden de entrega · EKONO", description: "Tocá para ver tu remito." },
   robots: { index: false, follow: false },
 };
 
