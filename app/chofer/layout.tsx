@@ -3,7 +3,9 @@ import Cabecera from "./Cabecera";
 
 export const metadata: Metadata = {
   title: "EKONO Chofer",
-  description: "Hoja de ruta del día para los choferes de EKONO.",
+  description: "Tu hoja de ruta del día.",
+  // Al compartir el enlace no tiene que verse como la app de pedidos.
+  openGraph: { type: "website", locale: "es_AR", siteName: "EKONO", url: "/chofer", title: "EKONO Chofer", description: "Tu hoja de ruta del día." },
   robots: { index: false, follow: false },
   manifest: "/chofer/manifest.webmanifest",
   appleWebApp: { capable: true, title: "EKONO Chofer", statusBarStyle: "default" },
