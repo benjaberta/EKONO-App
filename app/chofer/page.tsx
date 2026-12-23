@@ -9,6 +9,8 @@ import PorEnviar from "./PorEnviar";
 import RefrescarSolo from "./RefrescarSolo";
 import { urlBase } from "@/lib/url";
 import Salir from "./Salir";
+import Avisos from "./avisos/Avisos";
+import { claveAvisos } from "@/lib/avisosChofer";
 
 export default function ChoferPage({ searchParams }: PageProps<"/chofer">) {
   return (
@@ -87,6 +89,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
         </div>
         <Salir />
       </div>
+      <Avisos clave={claveAvisos()} enHoja />
       <div className="flex gap-2">
         {pestaña(!manana, "/chofer", "Hoy")}
         {pestaña(manana, "/chofer?dia=manana", "Mañana")}
