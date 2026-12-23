@@ -15,6 +15,7 @@ export default function FirmaOrden({
   verbo,
   pendiente,
   whatsapp,
+  practica,
   onConfirmar,
   onVolver,
 }: {
@@ -23,6 +24,8 @@ export default function FirmaOrden({
   pendiente: boolean;
   /** Enlace de WhatsApp al cliente con la orden. */
   whatsapp: string;
+  /** En práctica no se abre WhatsApp. */
+  practica: boolean;
   onConfirmar: (orden: DatosOrden) => void;
   onVolver: () => void;
 }) {
@@ -147,15 +150,18 @@ export default function FirmaOrden({
       <input
         value={recibio}
         onChange={(e) => setRecibio(e.target.value)}
-        placeholder="Aclaración: nombre de quien recibe"
+        placeholder="Nombre de quien recibe"
         maxLength={80}
         autoComplete="off"
         className="w-full rounded-lg border border-borde bg-white px-3 py-3"
-        aria-label="Aclaración"
+        aria-label="Nombre de quien recibe"
       />
       {/* Un solo toque: marca la entrega y abre WhatsApp con la orden para el cliente. */}
       {listoParaFirmar ? (
-        <a href={whatsapp} target="_blank" rel="noreferrer" onClick={() => onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() })} className={`${confirmar} block text-center`}>
+        <a href={whatsapp} target="_blank" rel="noreferrer" onClick={(e) => {
+          if (practica) e.preventDefault();
+          onConfirmar({ recibio: recibio.trim(), firma: imagenFirma() });
+        }} className={`${confirmar} block text-center`}>
           ✓ {verbo} y mandar orden
         </a>
       ) : (
@@ -168,7 +174,8 @@ export default function FirmaOrden({
         target="_blank"
         rel="noreferrer"
         onClick={(e) => {
-          if (pendiente) return e.preventDefault();
+          if (pendiente || practica) e.preventDefault();
+          if (pendiente) return;
           onConfirmar({ sinFirma: SIN_CLIENTE });
         }}
         className="block w-full rounded-xl border-2 border-verde bg-white px-4 py-3 text-center font-bold text-verde"

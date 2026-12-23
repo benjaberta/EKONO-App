@@ -8,7 +8,7 @@ import Paradas, { type ParadaChofer } from "./Paradas";
 import PorEnviar from "./PorEnviar";
 import RefrescarSolo from "./RefrescarSolo";
 import { urlBase } from "@/lib/url";
-import { salirChofer } from "./actions";
+import Salir from "./Salir";
 
 export default function ChoferPage({ searchParams }: PageProps<"/chofer">) {
   return (
@@ -85,9 +85,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
             {camion ? camion.nombre : "Sin camión asignado"} · <span className="capitalize">{fechaCorta(fecha)}</span>
           </p>
         </div>
-        <form action={salirChofer}>
-          <button className="text-sm font-semibold text-suave">Salir</button>
-        </form>
+        <Salir />
       </div>
       <div className="flex gap-2">
         {pestaña(!manana, "/chofer", "Hoy")}

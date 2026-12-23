@@ -43,7 +43,7 @@ export function cobro(p: Parada) {
   return "✅ No cobrar: cuenta corriente";
 }
 
-const HORARIO: Record<string, string> = { manana: "por la mañana", tarde: "por la tarde" };
+export const HORARIO: Record<string, string> = { manana: "por la mañana", tarde: "por la tarde" };
 
 /** Una parada, lista para WhatsApp. */
 export function textoParada(p: Parada, n?: number) {
