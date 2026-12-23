@@ -9,7 +9,8 @@ import PorEnviar from "./PorEnviar";
 import RefrescarSolo from "./RefrescarSolo";
 import { urlBase } from "@/lib/url";
 import { numeroDe } from "@/lib/orden";
-import Anteriores from "./Anteriores";
+import HojasViejas from "@/components/HojasViejas";
+import { hojasDe } from "@/lib/hojas";
 import Salir from "./Salir";
 import Avisos from "./avisos/Avisos";
 import { claveAvisos } from "@/lib/avisosChofer";
@@ -40,7 +41,8 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
     ? await supabaseAdmin()
         .from("pedidos")
         .select("id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero)")
-        .eq("camion_id", camion.id)
+        // También lo que él ya hizo hoy en otro camión (se rompió y pasó a este): es plata que tiene que rendir.
+        .or(`camion_id.eq.${camion.id},hecho_por_chofer_id.eq.${ch.id}`)
         .eq("ruta_fecha", fecha)
         .order("ruta_orden")
     : { data: [] };
@@ -93,7 +95,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
         {pestaña(manana, "/chofer?dia=manana", "Mañana")}
       </div>
       {anteriores ? (
-        <Anteriores ch={ch} />
+        <HojasViejas hojas={await hojasDe(ch, false)} hoy={hoy} />
       ) : !camion ? (
         <p className="rounded-2xl border border-borde bg-white p-5 text-suave">
           {manana ? "Todavía no te asignaron camión para mañana." : "Hoy no tenés camión asignado. Consultá con la oficina."}

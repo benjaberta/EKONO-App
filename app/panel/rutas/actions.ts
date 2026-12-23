@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { avisarParadaNueva } from "@/lib/avisosChofer";
+import { avisarHojaPasada, avisarParadaNueva } from "@/lib/avisosChofer";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { soloDigitos } from "@/lib/pedido";
-import { codigoLegible, codigoNuevo, hashAcceso } from "@/lib/chofer";
+import { camionSegun, codigoLegible, codigoNuevo, hashAcceso } from "@/lib/chofer";
 import { urlBase } from "@/lib/url";
 import { aplicarEstado } from "@/lib/estados";
 import { hoyArgentina } from "@/lib/guardarPedido";
@@ -164,6 +164,50 @@ export async function asignarPedido(pedidoId: string, camionId: string, fecha: s
     .not("estado", "in", "(rechazado,pendiente_de_aprobacion)");
   if (error) return { ok: false, error: "No se pudo asignar el pedido." };
   after(() => avisarParadaNueva(pedidoId));
+  return listo();
+}
+
+/**
+ * Se rompió un camión: todo lo que le falta ese día pasa al final de la hoja de otro. Lo ya hecho queda
+ * donde se hizo. `conChoferes`: los que iban en el roto se suben al otro.
+ */
+export async function pasarHoja(origenId: string, destinoId: string, fecha: string, conChoferes: boolean): Promise<Resultado> {
+  await exigirSesion();
+  if (!UUID.test(origenId) || !UUID.test(destinoId) || origenId === destinoId || !FECHA.test(fecha)) return { ok: false, error: "Datos inválidos." };
+  if (fecha < hoyArgentina()) return { ok: false, error: "Ese día ya pasó." };
+  const db = supabaseAdmin();
+  const [{ data: destino }, { data: faltan }] = await Promise.all([
+    db.from("camiones").select("id").eq("id", destinoId).eq("activo", true).maybeSingle(),
+    db.from("pedidos").select("id").eq("camion_id", origenId).eq("ruta_fecha", fecha).eq("estado", "entrega_confirmada").order("ruta_orden"),
+  ]);
+  if (!destino) return { ok: false, error: "Ese camión no está activo." };
+  if (!faltan?.length) return { ok: false, error: "No quedan paradas para pasar." };
+
+  // Primero la gente: así el que se sube ve las paradas apenas llegan.
+  if (conChoferes) {
+    const [{ data: dot }, { data: choferes }] = await Promise.all([
+      db.from("dotaciones").select("chofer_id, camion_id").eq("fecha", fecha),
+      db.from("choferes").select("id, nombre, camion_habitual_id").eq("activo", true),
+    ]);
+    const juntos = (choferes ?? []).filter((c) => [origenId, destinoId].includes(camionSegun({ id: c.id, nombre: c.nombre, camionHabitualId: c.camion_habitual_id }, dot ?? []) ?? "")).map((c) => c.id as string);
+    const r = await guardarDotacion(fecha, destinoId, juntos);
+    if (!r.ok) return r;
+  }
+  let orden = await proximoOrden(destinoId, fecha);
+  let pasadas = 0;
+  for (const p of faltan) {
+    // Si el chofer la marcó recién, queda en el camión donde la hizo.
+    const { data, error } = await db.from("pedidos").update({ camion_id: destinoId, ruta_orden: orden }).eq("id", p.id).eq("camion_id", origenId).eq("estado", "entrega_confirmada").select("id");
+    if (error) {
+      listo();
+      return { ok: false, error: `Se pasaron ${pasadas} de ${faltan.length} paradas. Tocá de nuevo para pasar el resto.` };
+    }
+    if (data.length) {
+      orden++;
+      pasadas++;
+    }
+  }
+  after(() => avisarHojaPasada(destinoId, fecha, pasadas));
   return listo();
 }
 
