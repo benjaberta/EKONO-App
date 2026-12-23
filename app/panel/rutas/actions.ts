@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { avisarParadaNueva } from "@/lib/avisosChofer";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { soloDigitos } from "@/lib/pedido";
@@ -66,6 +68,8 @@ export async function nuevoAcceso(choferId: string): Promise<{ ok: true; url: st
     .eq("id", choferId)
     .eq("activo", true);
   if (error) return { ok: false, error: "No se pudo crear el acceso." };
+  // El celular anterior deja de recibir avisos.
+  await supabaseAdmin().from("avisos_chofer").delete().eq("chofer_id", choferId);
   revalidatePath("/panel/rutas/choferes");
   return { ok: true, url: `${urlBase()}/chofer/acceso/${codigo}`, codigo: codigoLegible(codigo) };
 }
@@ -127,6 +131,7 @@ export async function programarRetiro(origenId: string, camionId: string | null,
       { estado: "entrega_confirmada", visto_en: new Date().toISOString(), ...(camionId ? { camion_id: camionId, ruta_fecha: fecha, ruta_orden: await proximoOrden(camionId, fecha) } : {}) },
     );
     await db.from("cambios_estado_pedido").insert({ pedido_id: id, estado_anterior: null, estado_nuevo: "entrega_confirmada", motivo: camionId ? "Retiro programado por la oficina" : "El cliente avisó que está listo para retirar" });
+    if (camionId) after(() => avisarParadaNueva(id));
   } catch (e) {
     console.error("programarRetiro:", e instanceof Error ? e.message : e);
     return { ok: false, error: "No se pudo programar el retiro. Probá de nuevo." };
@@ -158,6 +163,7 @@ export async function asignarPedido(pedidoId: string, camionId: string, fecha: s
     .eq("id", pedidoId)
     .not("estado", "in", "(rechazado,pendiente_de_aprobacion)");
   if (error) return { ok: false, error: "No se pudo asignar el pedido." };
+  after(() => avisarParadaNueva(pedidoId));
   return listo();
 }
 

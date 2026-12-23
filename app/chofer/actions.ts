@@ -9,6 +9,8 @@ import { hoyArgentina } from "@/lib/guardarPedido";
 import { pesos } from "@/lib/panel";
 import { cobraEfectivo } from "@/lib/rutas";
 import { numeroOrden, type DatosOrden } from "@/lib/orden";
+import { leerCarga } from "@/lib/gasoil";
+import { avisarChoferes, claveAvisos } from "@/lib/avisosChofer";
 import { COOKIE_CHOFER, camionDelDia, choferPorCodigo, exigirChofer, normalizarCodigo, opcionesCookie } from "@/lib/chofer";
 
 type Resultado = { ok: true } | { ok: false; error: string };
@@ -129,6 +131,104 @@ export async function reportarProblema(pedidoId: string, texto: string): Promise
   if (error) return { ok: false, error: "No se pudo avisar. Probá de nuevo." };
   await db.from("cambios_estado_pedido").insert({ pedido_id: p.id, estado_anterior: p.estado, estado_nuevo: p.estado, motivo: `No se pudo (${ch.nombre}): ${motivo}` });
   return listo(pedidoId);
+}
+
+/* ---------- Foto de la entrega ---------- */
+
+const MAX_FOTO = 900 * 1024;
+
+/**
+ * Foto de cómo quedó el volquete. Llega después de la entrega (el celular la guarda y la manda sola).
+ * `esperar`: la entrega todavía no está marcada, hay que probar más tarde.
+ */
+export async function subirFoto(pedidoId: string, datos: FormData): Promise<Resultado | { ok: false; error: string; esperar: true }> {
+  const ch = await exigirChofer();
+  const foto = datos.get("foto");
+  if (!UUID.test(pedidoId) || !(foto instanceof Blob) || foto.size > MAX_FOTO) return { ok: false, error: "Foto inválida." };
+  const bytes = new Uint8Array(await foto.arrayBuffer());
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) return { ok: false, error: "Foto inválida." };
+  const db = supabaseAdmin();
+  const { data: p } = await db.from("pedidos").select("id, estado, hecho_por_chofer_id, foto_path").eq("id", pedidoId).maybeSingle();
+  if (p?.estado === "entrega_confirmada") return { ok: false, error: "Falta marcar la entrega.", esperar: true };
+  if (!p || p.hecho_por_chofer_id !== ch.id) return { ok: false, error: "Esa entrega no es tuya." };
+  if (p.foto_path) return { ok: true }; // ya había llegado
+  const path = `${p.id}/${Date.now()}.jpg`;
+  const { error } = await db.storage.from("fotos-entrega").upload(path, bytes, { contentType: "image/jpeg" });
+  if (error) return { ok: false, error: "No se pudo subir.", esperar: true };
+  const { error: e2 } = await db.from("pedidos").update({ foto_path: path }).eq("id", p.id);
+  if (e2) return { ok: false, error: "No se pudo guardar.", esperar: true };
+  revalidatePath(`/panel/${p.id}`);
+  return { ok: true };
+}
+
+/* ---------- Gasoil ---------- */
+
+/** Va a la misma lista que ve la oficina en Flota. `id` lo pone el celular: mandarla dos veces no la duplica. */
+export async function cargarGasoilChofer(c: { id: string; camionId: string; litros: string; importe: string; km: string; estacion: string }): Promise<Resultado> {
+  const ch = await exigirChofer();
+  if (!UUID.test(c.id)) return { ok: false, error: "Datos inválidos." };
+  const fecha = hoyArgentina();
+  const db = supabaseAdmin();
+  let camion = await camionDelDia(ch, fecha);
+  if (!camion && UUID.test(c.camionId)) ({ data: camion } = await db.from("camiones").select("id, nombre").eq("id", c.camionId).eq("activo", true).maybeSingle());
+  if (!camion) return { ok: false, error: "Elegí el camión." };
+  const r = leerCarga(c);
+  if (!r.ok) return r;
+  const { error } = await db.from("cargas_gasoil").insert({ id: c.id, camion_id: camion.id, chofer_id: ch.id, fecha, ...r.datos, desde_app: true });
+  if (error && error.code !== "23505") return { ok: false, error: "No se pudo guardar. Probá de nuevo." };
+  return gasoilListo(camion.id);
+}
+
+/** El chofer puede borrar lo que cargó él mismo hoy, por si se equivocó. Lo demás, la oficina. */
+export async function borrarGasoilChofer(id: string): Promise<Resultado> {
+  const ch = await exigirChofer();
+  if (!UUID.test(id)) return { ok: false, error: "Datos inválidos." };
+  const { data, error } = await supabaseAdmin()
+    .from("cargas_gasoil")
+    .delete()
+    .eq("id", id)
+    .eq("chofer_id", ch.id)
+    .eq("desde_app", true)
+    .eq("fecha", hoyArgentina())
+    .select("camion_id")
+    .maybeSingle();
+  if (error || !data) return { ok: false, error: "No se pudo borrar. Avisale a la oficina." };
+  return gasoilListo(data.camion_id);
+}
+
+const gasoilListo = (camionId: string): Resultado => {
+  revalidatePath("/chofer/gasoil");
+  revalidatePath("/panel/flota");
+  revalidatePath(`/panel/flota/${camionId}`);
+  return { ok: true };
+};
+
+/* ---------- Avisos ---------- */
+
+type Suscripcion = { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
+// Solo los servicios de avisos de los navegadores: el servidor no le escribe a cualquier dirección.
+const SERVICIOS = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//i;
+
+export async function activarAvisos(s: Suscripcion): Promise<Resultado> {
+  const ch = await exigirChofer();
+  if (!claveAvisos()) return { ok: false, error: "Los avisos todavía no están disponibles." };
+  const { endpoint, keys } = s ?? {};
+  if (typeof endpoint !== "string" || endpoint.length > 1000 || !SERVICIOS.test(endpoint) || typeof keys?.p256dh !== "string" || typeof keys?.auth !== "string" || keys.p256dh.length > 200 || keys.auth.length > 100)
+    return { ok: false, error: "Este celular no admite avisos." };
+  const { error } = await supabaseAdmin().from("avisos_chofer").upsert({ chofer_id: ch.id, endpoint, p256dh: keys.p256dh, auth: keys.auth }, { onConflict: "endpoint" });
+  return error ? { ok: false, error: "No se pudo activar. Probá de nuevo." } : { ok: true };
+}
+
+export async function desactivarAvisos(endpoint: string): Promise<Resultado> {
+  const ch = await exigirChofer();
+  await supabaseAdmin().from("avisos_chofer").delete().eq("endpoint", String(endpoint)).eq("chofer_id", ch.id);
+  return { ok: true };
+}
+
+export async function probarAviso(): Promise<Resultado> {
+  const ch = await exigirChofer();
+  const n = await avisarChoferes([ch.id], { titulo: "EKONO Chofer", texto: "Listo: así te van a llegar las paradas nuevas.", url: "/chofer", tag: "prueba" });
+  return n ? { ok: true } : { ok: false, error: "No se pudo mandar el aviso. Desactivalos y activalos de nuevo." };
 }
 
 export async function salirChofer() {

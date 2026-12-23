@@ -245,6 +245,7 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
   const [elegidos, setElegidos] = useState<string[]>(c.choferes.map((x) => x.id));
   const hechas = c.paradas.filter(hecha).length;
   const texto = textoHoja(c.nombre, fecha, c.paradas);
+  const rendir = c.paradas.reduce((n, p) => n + (hecha(p) ? (p.cobrado ?? 0) : 0), 0);
 
   return (
     <article className="flex flex-col rounded-2xl border border-borde bg-white p-4">
@@ -255,6 +256,7 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
         </div>
         <div className="text-right">
           <p className="text-sm font-bold">{c.paradas.length ? `${hechas} de ${c.paradas.length}` : "Sin paradas"}</p>
+          {rendir > 0 && <p className="text-sm font-semibold">A rendir {pesos(rendir)}</p>}
           <button type="button" onClick={() => { setElegidos(c.choferes.map((x) => x.id)); setEditando(!editando); }} className="text-xs font-semibold text-verde">{editando ? "Cerrar" : "¿Quién va?"}</button>
         </div>
       </div>

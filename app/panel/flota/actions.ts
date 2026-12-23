@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
+import { leerCarga } from "@/lib/gasoil";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,31 +38,19 @@ export async function guardarDatosCamion(id: string, d: { nombre: string; patent
 
 export type NuevaCarga = { camionId: string; fecha: string; litros: string; importe: string; km: string; choferId: string; estacion: string; nota: string };
 
-const numero = (x: string) => {
-  const t = String(x ?? "").trim().replace(/\./g, "").replace(",", ".");
-  return t ? Number(t) : null;
-};
-
 export async function cargarGasoil(c: NuevaCarga): Promise<Resultado> {
   await exigirSesion();
   if (!UUID.test(c.camionId)) return { ok: false, error: "Elegí el camión." };
   if (!FECHA.test(c.fecha)) return { ok: false, error: "Elegí la fecha." };
-  const litros = numero(c.litros);
-  if (litros == null || !Number.isFinite(litros) || litros <= 0 || litros > 2000) return { ok: false, error: "Revisá los litros." };
-  const importe = numero(c.importe);
-  if (importe != null && (!Number.isFinite(importe) || importe < 0)) return { ok: false, error: "Revisá el importe." };
-  const km = numero(c.km);
-  if (km != null && (!Number.isInteger(km) || km < 0)) return { ok: false, error: "Los km van sin decimales." };
+  const r = leerCarga(c);
+  if (!r.ok) return r;
   const { error } = await supabaseAdmin()
     .from("cargas_gasoil")
     .insert({
       camion_id: c.camionId,
       fecha: c.fecha,
-      litros,
-      importe,
-      km,
+      ...r.datos,
       chofer_id: UUID.test(c.choferId) ? c.choferId : null,
-      estacion: texto(c.estacion, 80),
       nota: texto(c.nota, 300),
     });
   if (error) return { ok: false, error: "No se pudo guardar la carga." };

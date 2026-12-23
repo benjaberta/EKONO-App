@@ -3,13 +3,13 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { fechaCorta, pesos } from "@/lib/panel";
+import { litrosTexto } from "@/lib/gasoil";
 import { borrarCarga, cargarGasoil } from "./actions";
 
 type Opcion = { id: string; nombre: string };
-export type FilaCarga = { id: string; camion: string; fecha: string; litros: number; importe: number | null; km: number | null; chofer: string | null; estacion: string | null; nota: string | null };
+export type FilaCarga = { id: string; camion: string; fecha: string; litros: number; importe: number | null; km: number | null; chofer: string | null; estacion: string | null; nota: string | null; desdeApp: boolean };
 
 const input = "w-full rounded-lg border border-borde bg-white px-3 py-2.5 text-base";
-const litrosFmt = (n: number) => `${n.toLocaleString("es-AR", { maximumFractionDigits: 1 })} L`;
 
 /** Formulario para anotar una carga de gasoil (con el ticket a mano). */
 export function FormGasoil({ camiones, choferes, hoy, camionFijo }: { camiones: Opcion[]; choferes: Opcion[]; hoy: string; camionFijo?: string }) {
@@ -105,11 +105,11 @@ export function TablaCargas({ cargas, mostrarCamion = true }: { cargas: FilaCarg
             <tr key={c.id}>
               <td className="whitespace-nowrap px-4 py-2 capitalize">{fechaCorta(c.fecha)}</td>
               {mostrarCamion && <td className="px-4 py-2 font-semibold">{c.camion}</td>}
-              <td className="px-4 py-2 text-right font-semibold">{litrosFmt(c.litros)}</td>
+              <td className="px-4 py-2 text-right font-semibold">{litrosTexto(c.litros)}</td>
               <td className="px-4 py-2 text-right">{pesos(c.importe)}</td>
               <td className="px-4 py-2 text-right text-suave">{c.importe ? pesos(c.importe / c.litros) : "—"}</td>
               <td className="px-4 py-2 text-right">{c.km != null ? c.km.toLocaleString("es-AR") : "—"}</td>
-              <td className="px-4 py-2 text-suave">{[c.chofer, c.estacion].filter(Boolean).join(" · ") || "—"}</td>
+              <td className="px-4 py-2 text-suave">{[c.chofer, c.estacion, c.desdeApp && "📱 app"].filter(Boolean).join(" · ") || "—"}</td>
               <td className="px-4 py-2 text-right">
                 <button
                   type="button"
