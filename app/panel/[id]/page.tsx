@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { COLOR_ACCION, diasDesde, tituloItems, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { estaAbierto, type Seguimiento, volquetesQueQuedan } from "@/lib/seguimiento";
@@ -104,9 +104,9 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
       <Link href={suelo ? `/panel?vista=suelo&etapa=${suelo}` : `/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex flex-wrap items-center gap-2 font-display text-3xl font-black tracking-wide">
-          {p.codigo_publico}
-          {p.tipo !== "nuevo" && <span className="rounded bg-violet-100 px-2 py-0.5 font-sans text-sm font-bold uppercase tracking-normal text-violet-900">{nombreTipoPedido(p.tipo)}</span>}
+        <h1 className="flex flex-wrap items-center gap-2 font-display text-2xl font-black sm:text-3xl">
+          {p.tipo !== "nuevo" && <span className={`rounded px-2 py-0.5 font-sans text-sm font-bold uppercase ${COLOR_ACCION[p.tipo]}`}>{nombreTipoPedido(p.tipo)}</span>}
+          {tituloItems(items)}
         </h1>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${info.color}`}>{info.titulo}</span>
       </div>
@@ -135,7 +135,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
       </Link>
       <p className="mt-1 text-sm text-suave">
         {p.origen && p.origen !== "web" && <span className="mr-1.5 rounded bg-sky-100 px-1.5 text-xs font-semibold text-sky-900">Entró por {NOMBRE_ORIGEN[p.origen]}</span>}
-        Recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
+        Pedido {p.codigo_publico} · recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1fr_380px]">

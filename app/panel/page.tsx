@@ -3,7 +3,7 @@ import Link from "next/link";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { connection } from "next/server";
-import { agruparPorDia, cantidadItem, diaAR, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaCorta, hoyAR, NOMBRE_ITEM, pesos, sumarDias, tituloDia } from "@/lib/panel";
+import { agruparPorDia, COLOR_ACCION, detalleItems, diaAR, diasDesde, ESTADOS, NOMBRE_ORIGEN, esDia, esEstado, estadoInfo, fechaCorta, hoyAR, pesos, sumarDias, tituloDia, tituloItems } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { esEtapaSuelo, ETAPAS_SUELO, etapaInfo, SUELO_ABIERTAS } from "@/lib/suelo";
 import { salir } from "./actions";
@@ -26,7 +26,9 @@ type Fila = {
   tipo_cliente: string;
   razon_social: string | null;
   nombre_recibe: string;
+  direccion: string;
   localidad: string | null;
+  horario: string;
   fecha_propuesta: string | null;
   propuesta_respuesta: string | null;
   lugar_finde: string | null;
@@ -40,11 +42,11 @@ type Fila = {
   visto_en: string | null;
   origen: string;
   suelo_etapa: string | null;
-  pedido_items: { servicio: string; cantidad: number }[];
+  pedido_items: { servicio: string; descripcion: string | null; cantidad: number }[];
 };
 
 const SELECT =
-  "id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, localidad, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, suelo_etapa, pedido_items(servicio, cantidad)";
+  "id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, direccion, localidad, horario, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, suelo_etapa, pedido_items(servicio, descripcion, cantidad)";
 
 /** Historial: los días ya pasados quedan arriba en estos estados (lo más reciente primero). */
 const HISTORIAL = new Set(["retirado", "rechazado"]);
@@ -271,67 +273,66 @@ const UNO: Record<string, string> = {
   rechazado: "Rechazado",
 };
 
+/** Lo grande es lo que se necesita para trabajar: qué, cuándo, quién y dónde. El código va chico, abajo. */
 function Tarjeta({ p, conEstado }: { p: Fila; conEstado: boolean }) {
+  const etiqueta = "rounded px-1.5 py-0.5 text-xs font-bold uppercase";
+  const dias = p.estado === "entregado" && p.entregado_en ? diasDesde(p.entregado_en) : null;
+  const afuera = !!p.localidad && p.localidad !== "San Francisco";
+  const detalle = detalleItems(p.pedido_items);
   return (
     <Link
       href={`/panel/${p.id}`}
       className={`block rounded-2xl border bg-white p-4 transition hover:border-verde/60 hover:shadow-sm ${p.visto_en ? "border-borde" : "border-verde ring-1 ring-verde"}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {p.tipo !== "nuevo" && <span className={`${etiqueta} ${COLOR_ACCION[p.tipo]}`}>{nombreTipoPedido(p.tipo)}</span>}
+            <span className="font-display text-lg font-extrabold leading-tight">{tituloItems(p.pedido_items)}</span>
+            {!p.visto_en && <span className={`${etiqueta} bg-verde text-white`}>Nuevo</span>}
+          </p>
+          {detalle && <p className="line-clamp-2 text-sm text-suave">{detalle}</p>}
+        </div>
+        <div className="shrink-0 text-right">
+          {dias != null ? (
+            <p className={`font-bold ${dias >= 7 ? "text-amber-800" : ""}`}>{dias === 0 ? "Entregado hoy" : `Hace ${dias === 1 ? "1 día" : `${dias} días`}`}</p>
+          ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
+            <p className="font-bold text-red-800">Lo antes posible</p>
+          ) : (
+            <p className="font-bold capitalize">{fechaCorta(p.fecha_solicitada)}</p>
+          )}
+          {dias == null && (p.horario === "manana" || p.horario === "tarde") && <p className="text-sm text-suave">{p.horario === "manana" ? "Por la mañana" : "Por la tarde"}</p>}
+        </div>
+      </div>
+
+      <p className="mt-2 font-semibold">{p.tipo_cliente === "industrial" ? `🏭 ${p.razon_social ?? p.nombre_recibe}` : p.nombre_recibe}</p>
+      <p>
+        {p.direccion}, {afuera ? <strong className="text-amber-800">{p.localidad}</strong> : "San Francisco"}
+      </p>
+
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-display font-extrabold tracking-wide">{p.codigo_publico}</span>
           {conEstado && (
-            <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.suelo_etapa ? etapaInfo(p.suelo_etapa).color : estadoInfo(p.estado).color}`}>
+            <span className={`${etiqueta} ${p.suelo_etapa ? etapaInfo(p.suelo_etapa).color : estadoInfo(p.estado).color}`}>
               {p.suelo_etapa ? etapaInfo(p.suelo_etapa).titulo : (UNO[p.estado] ?? estadoInfo(p.estado).corto)}
             </span>
           )}
-          {p.pedido_items.some((i) => i.servicio === "movimiento_suelo") && (
-            <span className="rounded bg-tierra/15 px-1.5 py-0.5 text-xs font-bold uppercase text-tierra">🚜 {p.suelo_etapa ? "Suelo" : "Coordinar suelo"}</span>
-          )}
-          {!p.visto_en && <span className="rounded bg-verde px-1.5 py-0.5 text-xs font-bold uppercase text-white">Nuevo</span>}
+          {!p.suelo_etapa && p.pedido_items.some((i) => i.servicio === "movimiento_suelo") && <span className={`${etiqueta} bg-tierra/15 text-tierra`}>🚜 Coordinar suelo</span>}
           {p.estado === "pendiente_de_aprobacion" && p.fecha_propuesta && (
-            <span className={`rounded px-1.5 py-0.5 text-xs font-bold uppercase ${p.propuesta_respuesta === "aceptada" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+            <span className={`${etiqueta} ${p.propuesta_respuesta === "aceptada" ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
               {p.propuesta_respuesta === "aceptada" ? "Aceptó nueva fecha" : p.propuesta_respuesta === "otra" ? "Pide otra fecha" : "Fecha propuesta"}
             </span>
           )}
-          {p.lugar_finde && p.lugar_finde !== "no_finde" && (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fin de semana</span>
-          )}
-          {p.localidad && p.localidad !== "San Francisco" && (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold uppercase text-amber-900">Fuera de SF · traslado</span>
-          )}
-          {p.tipo !== "nuevo" && (
-            <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs font-bold uppercase text-violet-900">{nombreTipoPedido(p.tipo)}</span>
-          )}
+          {p.lugar_finde && p.lugar_finde !== "no_finde" && <span className={`${etiqueta} bg-amber-100 text-amber-900`}>Fin de semana</span>}
+          {afuera && <span className={`${etiqueta} bg-amber-100 text-amber-900`}>Fuera de SF · traslado</span>}
+          {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && <span className={`${etiqueta} bg-emerald-100 text-emerald-900`}>Comprobante ✓</span>}
+          <span className="text-xs text-suave">
+            {p.codigo_publico}
+            {p.origen !== "web" && ` · por ${NOMBRE_ORIGEN[p.origen]?.toLowerCase()}`}
+          </span>
         </span>
-        <span className="flex items-center gap-2 text-sm text-suave">
-          {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && (
-            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Comprobante ✓</span>
-          )}
-          {p.suelo_etapa ? (
-            <>Trabajo {fechaCorta(p.fecha_solicitada)}</>
-          ) : p.estado === "entregado" && p.entregado_en ? (
-            <span className={(diasDesde(p.entregado_en) ?? 0) >= 7 ? "font-semibold text-amber-800" : ""}>
-              {diasDesde(p.entregado_en) === 0 ? "Entregado hoy" : `Entregado hace ${diasDesde(p.entregado_en) === 1 ? "1 día" : `${diasDesde(p.entregado_en)} días`}`}
-            </span>
-          ) : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? (
-            <span className="font-semibold text-red-800">Lo antes posible</span>
-          ) : (
-            <>{p.tipo === "retiro" ? "Retiro" : "Entrega"} {fechaCorta(p.fecha_solicitada)}</>
-          )}
-        </span>
-      </div>
-      <p className="mt-1 font-semibold">
-        {p.pedido_items.map((i) => `${cantidadItem(i.cantidad)}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ")}
-      </p>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-sm text-suave">
-        <span>
-          {p.tipo_cliente === "industrial" ? `🏭 ${p.razon_social}` : p.nombre_recibe} · {p.localidad ?? "San Francisco"}
-          {p.origen !== "web" && <> · por {NOMBRE_ORIGEN[p.origen]?.toLowerCase()}</>}
-        </span>
-        <span className="font-semibold text-texto">{pesos(p.total_estimado)}</span>
+        {p.total_estimado != null && <strong className="ml-auto">{p.tipo === "retiro" && !Number(p.total_estimado) ? "Sin cargo" : pesos(p.total_estimado)}</strong>}
       </div>
     </Link>
-          
   );
 }
