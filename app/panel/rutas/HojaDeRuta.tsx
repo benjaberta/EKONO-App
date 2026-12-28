@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { NOMBRE_ITEM, fechaCorta, pesos, waCliente } from "@/lib/panel";
+import { COLOR_ACCION, fechaCorta, tituloItems, pesos, waCliente } from "@/lib/panel";
 import { ACCION, cobraEfectivo, cobro, mapaParada, textoAgregado, textoHoja, type Parada } from "@/lib/rutas";
 import { asignarPedido, cancelarRetiro, guardarDotacion, moverParada, pasarHoja, programarRetiro, quitarDeRuta } from "./actions";
 
@@ -15,11 +15,6 @@ export type Pendiente = Parada & { fecha: string; loAntesPosible: boolean; atras
 /** Volquetes entregados que siguen en una obra, sin retiro ni recambio en curso. */
 export type EnObra = { id: string; codigo: string; direccion: string; localidad: string | null; enLaCalle: boolean; nombre: string; volquetes: number; dias: number | null };
 
-const COLOR_ACCION: Record<string, string> = {
-  nuevo: "bg-emerald-100 text-emerald-900",
-  recambio: "bg-sky-100 text-sky-900",
-  retiro: "bg-amber-100 text-amber-900",
-};
 const hecha = (p: Parada) => p.estado === "entregado" || p.estado === "retirado";
 const wa = (numero: string, texto: string) => `https://wa.me/${waCliente(numero)}?text=${encodeURIComponent(texto)}`;
 
@@ -199,13 +194,13 @@ function EnObraTarjeta({ o, camiones, fecha, resaltar, pendiente, correr }: Comu
   return (
     <article className={tarjeta(o.id === resaltar)}>
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/panel/${o.id}`} className="text-sm font-bold text-verde">{o.codigo}</Link>
-        <span className="text-sm font-semibold">{o.volquetes === 1 ? "1 volquete" : `${o.volquetes} volquetes`}</span>
+        <Link href={`/panel/${o.id}`} className="font-bold hover:text-verde">{o.volquetes === 1 ? "1 volquete" : `${o.volquetes} volquetes`}</Link>
         {o.dias != null && (
           <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${o.dias >= 7 ? "bg-amber-100 text-amber-900" : "bg-[#f5f8f5] text-suave"}`}>
             {o.dias === 0 ? "desde hoy" : o.dias === 1 ? "hace 1 día" : `hace ${o.dias} días`}
           </span>
         )}
+        <span className="ml-auto text-[11px] text-suave">{o.codigo}</span>
       </div>
       <p className="mt-1 text-sm">
         {o.direccion}{o.localidad ? `, ${o.localidad}` : ""}
@@ -228,13 +223,12 @@ function EnObraTarjeta({ o, camiones, fecha, resaltar, pendiente, correr }: Comu
 }
 
 function Encabezado({ p }: { p: Parada }) {
-  const que = p.items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ");
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold tracking-wide ${COLOR_ACCION[p.tipo] ?? COLOR_ACCION.nuevo}`}>{ACCION[p.tipo] ?? "ENTREGA"}</span>
-        <Link href={`/panel/${p.id}`} className="text-sm font-bold text-verde">{p.codigo}</Link>
-        <span className="text-sm font-semibold">{que}</span>
+        <Link href={`/panel/${p.id}`} className="font-bold hover:text-verde">{tituloItems(p.items)}</Link>
+        <span className="ml-auto text-[11px] text-suave">{p.codigo}</span>
       </div>
       <p className="mt-1 text-sm">
         <a href={mapaParada(p)} target="_blank" rel="noreferrer" className="underline decoration-borde underline-offset-2">{p.direccion}{p.localidad ? `, ${p.localidad}` : ""}</a>
