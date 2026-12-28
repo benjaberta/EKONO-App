@@ -85,7 +85,7 @@ function otroMes(ym: string, n: number) {
  * se pueden tocar, y los sábados avisan que es solo por la mañana. Así nadie llega al final
  * del pedido con un día que no sirve.
  */
-export function InputFecha({ value, onChange, invalido, conFeriados = false }: { value: string; onChange: (v: string) => void; invalido: boolean; conFeriados?: boolean }) {
+export function InputFecha({ value, onChange, invalido, conFeriados = false, desdeManana = false }: { value: string; onChange: (v: string) => void; invalido: boolean; conFeriados?: boolean; desdeManana?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [hoy, setHoy] = useState("");
   const [mes, setMes] = useState("");
@@ -140,7 +140,7 @@ export function InputFecha({ value, onChange, invalido, conFeriados = false }: {
               const dow = i % 7; // 0 = lunes … 6 = domingo
               const domingo = dow === 6;
               const fer = feriado(iso);
-              const bloqueado = iso < hoy || domingo || (!!fer && !conFeriados);
+              const bloqueado = iso < hoy || (desdeManana && iso === hoy) || domingo || (!!fer && !conFeriados);
               const elegido = iso === value;
               return (
                 <button

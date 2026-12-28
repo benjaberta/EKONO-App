@@ -149,6 +149,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           <PedirRecambio
             codigo={p.codigo_publico}
             volquetes={volquetes}
+            wapp={wapp}
             // Precio del recambio a la vista solo para particulares en San Francisco (igual que al pedir).
             precio={p.tipo_cliente === "particular" && p.es_en_san_francisco ? (await preciosPublicos()).volquete : null}
           />
