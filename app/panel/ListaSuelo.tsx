@@ -7,6 +7,7 @@ import { urlPedidoCliente } from "@/lib/url";
 type Fila = {
   id: string;
   codigo_publico: string;
+  codigo_corto: string;
   razon_social: string | null;
   tipo_cliente: string;
   nombre_recibe: string;
@@ -29,7 +30,7 @@ export default async function ListaSuelo({ etapa, cuenta }: { etapa: EtapaSuelo;
   const agendado = etapa === "agendado";
   const { data, error } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, razon_social, tipo_cliente, nombre_recibe, whatsapp, direccion, localidad, fecha_solicitada, total_estimado, creado_en, visto_en, suelo_etapa, pedido_items(descripcion)")
+    .select("id, codigo_publico, codigo_corto, razon_social, tipo_cliente, nombre_recibe, whatsapp, direccion, localidad, fecha_solicitada, total_estimado, creado_en, visto_en, suelo_etapa, pedido_items(descripcion)")
     .eq("suelo_etapa", etapa)
     // Agendados: el trabajo más próximo arriba. El resto: lo último que entró arriba.
     .order(agendado ? "fecha_solicitada" : "creado_en", { ascending: agendado })
@@ -63,7 +64,7 @@ export default async function ListaSuelo({ etapa, cuenta }: { etapa: EtapaSuelo;
           const d = detalleSuelo(p.pedido_items[0]?.descripcion);
           const wa = waCliente(p.whatsapp);
           const total = p.total_estimado == null ? null : Number(p.total_estimado);
-          const texto = mensajeSuelo({ nombre: p.nombre_recibe, codigo: p.codigo_publico, etapa: p.suelo_etapa, trabajo: d.trabajo, total, fecha: p.fecha_solicitada, urlCliente: urlPedidoCliente(p.codigo_publico) });
+          const texto = mensajeSuelo({ nombre: p.nombre_recibe, etapa: p.suelo_etapa, trabajo: d.trabajo, total, fecha: p.fecha_solicitada, urlCliente: urlPedidoCliente(p.codigo_publico) });
           return (
             <li key={p.id} className={`overflow-hidden rounded-2xl border border-l-4 border-l-tierra bg-white ${p.visto_en ? "border-borde" : "border-tierra ring-1 ring-tierra"}`}>
               <Link href={`/panel/${p.id}`} className="block p-4 hover:bg-tierra/5">
@@ -82,7 +83,7 @@ export default async function ListaSuelo({ etapa, cuenta }: { etapa: EtapaSuelo;
                 <span className="block text-sm text-suave">{p.direccion}, {p.localidad ?? "San Francisco"}</span>
                 {d.comentario && <span className="mt-1 line-clamp-3 block text-[0.95rem] italic">“{d.comentario}”</span>}
                 <span className="mt-1 flex justify-between gap-2 text-sm text-suave">
-                  <span>{p.codigo_publico}</span>
+                  <span>{p.codigo_corto}</span>
                   {total != null && <strong className="text-texto">{pesos(total)}</strong>}
                 </span>
               </Link>

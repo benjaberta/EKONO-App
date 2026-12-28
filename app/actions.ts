@@ -6,7 +6,7 @@ import { hoyArgentina, insertarPedido } from "@/lib/guardarPedido";
 import { type ControlEnvio, demasiadoRapido, esProgramaAutomatico, huellaConexion, limitePorHora } from "@/lib/antispam";
 import { codigoPublico } from "@/lib/codigo";
 
-export type ResultadoPedido = { ok: true; codigo: string } | { ok: false; error: string };
+export type ResultadoPedido = { ok: true; codigo: string; corto: string } | { ok: false; error: string };
 
 const PASOS = ["servicio", "detalle", "direccion", "fecha", "pago"];
 // Movimiento de suelo: solo los datos del trabajo y el contacto.
@@ -15,7 +15,7 @@ const ERROR_GENERICO = "No pudimos guardar el pedido. Probá de nuevo o escribin
 
 export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Promise<ResultadoPedido> {
   // Campo trampa completo: es un programa. Se le responde como si nada, sin guardar ni avisar.
-  if (esProgramaAutomatico(control)) return { ok: true, codigo: codigoPublico() };
+  if (esProgramaAutomatico(control)) return { ok: true, codigo: codigoPublico(), corto: "" };
   if (demasiadoRapido(control)) return { ok: false, error: "Revisá los datos un momento y volvé a tocar Enviar." };
 
   // Desde la app se pide de a un volquete (varios se cargan desde el panel).
@@ -44,14 +44,14 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
   const hayPunto = p.latitud != null && p.longitud != null;
 
   try {
-    const { id: pedidoId, codigo, fecha } = await insertarPedido(p, { conexion });
+    const { id: pedidoId, codigo, corto, fecha } = await insertarPedido(p, { conexion });
 
     // Aviso por email a EKONO. Si falla, el pedido igual queda guardado.
     const [y, m, d] = fecha.split("-").map(Number);
     await avisarPedidoNuevo({
       suelo: consulta,
       id: pedidoId,
-      codigo,
+      codigo: corto,
       servicio: nombreServicios(p.servicios),
       lineas: lineasPedido(p).map(({ titulo, detalle }) => ({ titulo, detalle })),
       cliente: empresa ? p.razonSocial.trim() : p.nombre.trim(),
@@ -71,7 +71,7 @@ export async function crearPedido(entrada: Pedido, control?: ControlEnvio): Prom
       finde: avisoFinde(p) && lugarFindeAvisar(p.lugarFinde) ? nombreLugarFinde(p.lugarFinde) : undefined,
     });
 
-    return { ok: true, codigo };
+    return { ok: true, codigo, corto };
   } catch (e) {
     console.error("crearPedido:", e instanceof Error ? e.message : e);
     return { ok: false, error: ERROR_GENERICO };

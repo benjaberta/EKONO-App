@@ -21,7 +21,7 @@ export default function PanelPage({ searchParams }: PageProps<"/panel">) {
 
 type Fila = {
   id: string;
-  codigo_publico: string;
+  codigo_corto: string;
   estado: string;
   tipo_cliente: string;
   razon_social: string | null;
@@ -46,7 +46,7 @@ type Fila = {
 };
 
 const SELECT =
-  "id, codigo_publico, estado, tipo_cliente, razon_social, nombre_recibe, direccion, localidad, horario, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, suelo_etapa, pedido_items(servicio, descripcion, cantidad)";
+  "id, codigo_corto, estado, tipo_cliente, razon_social, nombre_recibe, direccion, localidad, horario, fecha_solicitada, total_estimado, creado_en, comprobante_subido_en, fecha_propuesta, propuesta_respuesta, lugar_finde, lo_antes_posible, tipo, entregado_en, visto_en, origen, suelo_etapa, pedido_items(servicio, descripcion, cantidad)";
 
 /** Historial: los días ya pasados quedan arriba en estos estados (lo más reciente primero). */
 const HISTORIAL = new Set(["retirado", "rechazado"]);
@@ -327,7 +327,7 @@ function Tarjeta({ p, conEstado }: { p: Fila; conEstado: boolean }) {
           {afuera && <span className={`${etiqueta} bg-amber-100 text-amber-900`}>Fuera de SF · traslado</span>}
           {p.estado === "aprobado_pago_anticipado" && p.comprobante_subido_en && <span className={`${etiqueta} bg-emerald-100 text-emerald-900`}>Comprobante ✓</span>}
           <span className="text-xs text-suave">
-            {p.codigo_publico}
+            {p.codigo_corto}
             {p.origen !== "web" && ` · por ${NOMBRE_ORIGEN[p.origen]?.toLowerCase()}`}
           </span>
         </span>

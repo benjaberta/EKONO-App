@@ -26,7 +26,7 @@ async function pedidoQueEsperaPago(codigo: string) {
   if (!CODIGO_VALIDO.test(codigo)) return null;
   const { data } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, estado, forma_pago, nombre_recibe, razon_social, total_estimado, comprobante_path")
+    .select("id, codigo_corto, estado, forma_pago, nombre_recibe, razon_social, total_estimado, comprobante_path")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!data || data.forma_pago !== "transferencia" || data.estado !== "aprobado_pago_anticipado") return null;
@@ -76,7 +76,7 @@ export async function confirmarSubida(codigo: string, path: string): Promise<Res
 
   await avisarComprobante({
     id: pedido.id,
-    codigo: pedido.codigo_publico,
+    codigo: pedido.codigo_corto,
     cliente: pedido.razon_social || pedido.nombre_recibe,
     total: pesos(pedido.total_estimado == null ? null : Number(pedido.total_estimado)),
   });
@@ -95,7 +95,7 @@ export async function responderPropuesta(codigo: string, respuesta: "aceptada" |
   const db = supabaseAdmin();
   const { data: p } = await db
     .from("pedidos")
-    .select("id, codigo_publico, estado, tipo_cliente, nombre_recibe, razon_social, fecha_propuesta, horario_propuesto, propuesta_respuesta")
+    .select("id, codigo_corto, estado, tipo_cliente, nombre_recibe, razon_social, fecha_propuesta, horario_propuesto, propuesta_respuesta")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p || p.estado !== "pendiente_de_aprobacion" || !p.fecha_propuesta) return { ok: false, error: "Esta propuesta ya no está vigente." };
@@ -124,7 +124,7 @@ export async function responderPropuesta(codigo: string, respuesta: "aceptada" |
   });
   await avisarRespuestaPropuesta({
     id: p.id,
-    codigo: p.codigo_publico,
+    codigo: p.codigo_corto,
     cliente: p.tipo_cliente === "industrial" && p.razon_social ? p.razon_social : p.nombre_recibe,
     aceptada: respuesta === "aceptada",
     fecha: textoPropuesta(p.fecha_propuesta, p.horario_propuesto),

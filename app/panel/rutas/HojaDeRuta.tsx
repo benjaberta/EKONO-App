@@ -228,7 +228,7 @@ function Encabezado({ p }: { p: Parada }) {
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold tracking-wide ${COLOR_ACCION[p.tipo] ?? COLOR_ACCION.nuevo}`}>{ACCION[p.tipo] ?? "ENTREGA"}</span>
         <Link href={`/panel/${p.id}`} className="font-bold hover:text-verde">{tituloItems(p.items)}</Link>
-        <span className="ml-auto text-[11px] text-suave">{p.codigo}</span>
+        <span className="ml-auto text-[11px] text-suave">{p.corto}</span>
       </div>
       <p className="mt-1 text-sm">
         <a href={mapaParada(p)} target="_blank" rel="noreferrer" className="underline decoration-borde underline-offset-2">{p.direccion}{p.localidad ? `, ${p.localidad}` : ""}</a>

@@ -35,7 +35,7 @@ async function Contenido({ params }: { params: PageProps<"/panel/empresas/[id]">
     db.from("tarifas").select("item, precio_unitario").eq("empresa_id", id).is("vigente_hasta", null),
     db.from("resumenes_cuenta").select("id, numero, periodo, total, emitido_en").eq("empresa_id", id).order("periodo", { ascending: false }),
     db.from("pagos_empresa").select("id, fecha, monto, medio, nota").eq("empresa_id", id).order("fecha", { ascending: false }).limit(50),
-    db.from("pedidos").select("id, codigo_publico, estado, suelo_etapa, direccion, fecha_solicitada, total_estimado").eq("cuit", cuit).order("creado_en", { ascending: false }).limit(15),
+    db.from("pedidos").select("id, codigo_corto, estado, suelo_etapa, direccion, fecha_solicitada, total_estimado").eq("cuit", cuit).order("creado_en", { ascending: false }).limit(15),
     saldoEmpresa(id),
   ]);
 
@@ -130,7 +130,7 @@ async function Contenido({ params }: { params: PageProps<"/panel/empresas/[id]">
                 <li key={p.id}>
                   <Link href={`/panel/${p.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-verde">
                     <span className="min-w-0 truncate">
-                      <span className="font-mono">{p.codigo_publico}</span> · {p.direccion}
+                      <span className="font-semibold">{p.codigo_corto}</span> · {p.direccion}
                     </span>
                     <span className="shrink-0 text-right text-suave">
                       {fechaCorta(p.fecha_solicitada)} · {p.suelo_etapa ? `🚜 ${etapaInfo(p.suelo_etapa).titulo}` : estadoInfo(p.estado).corto}

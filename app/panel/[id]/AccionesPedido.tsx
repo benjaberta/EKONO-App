@@ -23,11 +23,10 @@ export type ItemPanel = {
 
 type PedidoPanel = {
   id: string;
-  codigo: string;
   estado: string;
   tipo: string; // nuevo | recambio | retiro
   enObra: number; // volquetes entregados que todavía no se levantaron
-  enCurso: { id: string; codigo: string; tipo: string } | null; // recambio o retiro sin hacer
+  enCurso: { id: string; tipo: string } | null; // recambio o retiro sin hacer
   ruta: { fecha: string; camion: string } | null; // hoja de ruta de hoy en adelante
   diaRuta: string; // día en que conviene asignarlo
   volquetes: number; // volquetes del pedido (para el mensaje de recambio)
