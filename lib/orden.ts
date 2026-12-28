@@ -23,9 +23,11 @@ function loEntregado(items: { servicio: string; cantidad: number }[]) {
   return `tu pedido (${items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${nombre(i.servicio)}`).join(" + ")})`;
 }
 
-/** Mensaje de WhatsApp para el cliente con el enlace a su remito. Un archivo no se puede adjuntar desde un enlace de WhatsApp. */
+/** Mensaje de WhatsApp para el cliente con el enlace a su remito y, si le quedó un volquete, dónde pedir el retiro. Un archivo no se puede adjuntar desde un enlace de WhatsApp. */
 export const mensajeOrden = (base: string, p: { codigo: string; tipo: string; direccion: string; items: { servicio: string; cantidad: number }[] }, firmado: boolean) =>
-  `¡Hola! ${p.tipo === "recambio" ? "Hicimos el recambio de" : "Entregamos"} ${loEntregado(p.items)} en ${p.direccion.trim()}. Tu remito${firmado ? " firmado" : ""}: ${base}${rutaOrden(p.codigo)}`;
+  `¡Hola! ${p.tipo === "recambio" ? "Hicimos el recambio de" : "Entregamos"} ${loEntregado(p.items)} en ${p.direccion.trim()}. Tu remito${firmado ? " firmado" : ""}: ${base}${rutaOrden(p.codigo)}${
+    p.tipo !== "retiro" && p.items.some((i) => i.servicio === "volquete") ? `\n\nCuando esté lleno, pedí el retiro acá (sin cargo): ${base}/pedido/${p.codigo}` : ""
+  }`;
 
 /** La relación con la orden llega como objeto o lista según cómo la infiera Supabase. */
 export const numeroDe = (o: unknown): number | null => {

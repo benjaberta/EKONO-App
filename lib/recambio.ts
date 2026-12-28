@@ -15,8 +15,8 @@ export type SolicitudRecambio = {
 };
 
 export const TIPOS_SEGUIMIENTO: { id: TipoSeguimiento; titulo: string; desc: string }[] = [
+  { id: "retiro", titulo: "Retiro", desc: "Nos llevamos el volquete y listo. Sin cargo." },
   { id: "recambio", titulo: "Recambio", desc: "Retiramos el lleno y te dejamos uno vacío." },
-  { id: "retiro", titulo: "Retiro", desc: "Nos llevamos el volquete y listo." },
 ];
 
 export const nombreTipoPedido = (t: string) => (t === "recambio" ? "Recambio" : t === "retiro" ? "Retiro" : "Pedido");

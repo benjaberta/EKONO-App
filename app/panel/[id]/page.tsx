@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
 import { COLOR_ACCION, diasDesde, tituloItems, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { deQuien } from "@/lib/cliente";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { estaAbierto, type Seguimiento, volquetesQueQuedan } from "@/lib/seguimiento";
@@ -106,13 +107,13 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <h1 className="flex flex-wrap items-center gap-2 font-display text-2xl font-black sm:text-3xl">
           {p.tipo !== "nuevo" && <span className={`rounded px-2 py-0.5 font-sans text-sm font-bold uppercase ${COLOR_ACCION[p.tipo]}`}>{nombreTipoPedido(p.tipo)}</span>}
-          {tituloItems(items)}
+          {tituloItems(items)} de {deQuien(p.nombre_recibe, p.razon_social)}
         </h1>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${info.color}`}>{info.titulo}</span>
       </div>
       {origen && (
         <p className="mt-1 text-sm">
-          {nombreTipoPedido(p.tipo)} del pedido <Link href={`/panel/${origen.id}`} className="font-semibold text-verde">{origen.codigo_publico}</Link>
+          <Link href={`/panel/${origen.id}`} className="font-semibold text-verde">Ver el pedido original</Link>
         </p>
       )}
       {diasEnObra != null && (
@@ -124,8 +125,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           {seguimientos.map((s, i) => (
             <span key={s.id}>
               {i > 0 && ", "}
-              <Link href={`/panel/${s.id}`} className="font-semibold text-verde">{s.codigo_publico}</Link>
-              <span className="text-suave"> ({nombreTipoPedido(s.tipo).toLowerCase()} · {estadoInfo(s.estado).titulo.toLowerCase()})</span>
+              <Link href={`/panel/${s.id}`} className="font-semibold text-verde">{nombreTipoPedido(s.tipo)}</Link>
+              <span className="text-suave"> ({estadoInfo(s.estado).titulo.toLowerCase()})</span>
             </span>
           ))}
         </p>
@@ -135,7 +136,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
       </Link>
       <p className="mt-1 text-sm text-suave">
         {p.origen && p.origen !== "web" && <span className="mr-1.5 rounded bg-sky-100 px-1.5 text-xs font-semibold text-sky-900">Entró por {NOMBRE_ORIGEN[p.origen]}</span>}
-        Pedido {p.codigo_publico} · recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
+        Recibido el {new Date(p.creado_en).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "medium", timeStyle: "short" })}
+        <span className="text-xs"> · Ref. {p.codigo_publico}</span>
       </p>
 
       <div className="mt-6 grid gap-6 md:grid-cols-[1fr_380px]">

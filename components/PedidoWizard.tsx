@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { crearPedido } from "@/app/actions";
 import Link from "next/link";
+import GuardarEnlace from "@/components/GuardarEnlace";
 import Logo from "@/components/Logo";
+import VolqueteLleno, { guardarVolquete } from "@/components/VolqueteLleno";
+import { deQuien } from "@/lib/cliente";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import type { PreciosPublicos } from "@/lib/tarifas";
@@ -225,6 +228,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
       startTransition(async () => {
         const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok) guardarRecordados(p);
+        if (r.ok && p.servicios.includes("volquete")) guardarVolquete(r.codigo, p.calle);
         setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
       });
       return;
@@ -264,7 +268,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             {consulta ? "¡Recibimos tu consulta!" : "¡Recibimos tu pedido!"}
           </h1>
           <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
-            Código: <strong className="tracking-wider">{envio.codigo}</strong>
+            <strong>{nombreServicios(p.servicios)} de {deQuien(p.nombre, p.tipoCliente === "empresa" ? p.razonSocial : null)}</strong>
+            <span className="block text-sm text-suave">{p.calle.trim()}{!consulta && ` · ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}`}</span>
           </p>
           {/* El pedido ya está guardado: que no parezca que falta mandar el WhatsApp para que valga. */}
           <p className="mt-5 text-balance text-lg font-bold">Ya está, no tenés que hacer nada más.</p>
@@ -284,11 +289,18 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           >
             {consulta ? "Ver mi consulta" : "Seguir mi pedido"}
           </Link>
-          <p className="mt-2 text-sm text-suave">
-            {p.pago === "transferencia"
-              ? "Guardá ese enlace: cuando EKONO apruebe el pedido, ahí subís el comprobante de la transferencia."
-              : "Guardá ese enlace para ver cómo va."}
-          </p>
+          {/* Para qué le va a servir el enlace, según lo que pidió. */}
+          <GuardarEnlace
+            codigo={envio.codigo!}
+            texto={
+              consulta
+                ? "Guardá el enlace para ver cómo va tu consulta."
+                : `Guardá el enlace: ahí ${[
+                    p.pago === "transferencia" && "subís el comprobante de la transferencia",
+                    tiene("volquete") && `${p.pago === "transferencia" ? "" : "ves cómo va y "}pedís el retiro cuando ${p.volquetesCantidad > 1 ? "los volquetes estén llenos" : "el volquete esté lleno"}, sin cargo`,
+                  ].filter(Boolean).join(" y ") || "ves cómo va tu pedido"}.`
+            }
+          />
           {!consulta && (
           <>
           <button
@@ -331,8 +343,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             href={enlaceWhatsapp(
               wapp,
               consulta
-                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo (${envio.codigo}): ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
-                : `Hola EKONO, te escribo por el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
+                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo: ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
+                : `Hola EKONO, soy ${p.nombre.trim()}. Te escribo por mi pedido: ${nombreServicios(p.servicios)} en ${p.calle.trim()}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}.`,
             )}
             target="_blank"
             rel="noreferrer"
@@ -354,6 +366,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
       {paso === "servicio" && (
         <Seccion titulo="¿Qué necesitás?" tituloRef={tituloRef}>
+          {p.servicios.length === 0 && <VolqueteLleno />}
           {ultimo && p.servicios.length === 0 && (
             <button
               type="button"

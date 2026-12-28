@@ -37,7 +37,7 @@ export function mensajeSuelo(p: { nombre: string; codigo: string; etapa: string;
     case "terminado":
       return `${hola}! Terminamos tu trabajo de ${trabajo}. ¡Gracias por elegir EKONO!`;
     case "no_se_hizo":
-      return `${hola}, te escribimos de EKONO por tu consulta de ${trabajo} (${p.codigo}).`;
+      return `${hola}, te escribimos de EKONO por tu consulta de ${trabajo}.`;
     default:
       return `${hola}! Te escribimos de EKONO por tu consulta de ${trabajo}. ¿Cuándo te queda bien que hablemos para coordinar el trabajo?`;
   }
