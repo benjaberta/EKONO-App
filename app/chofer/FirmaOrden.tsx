@@ -14,6 +14,8 @@ import Foto from "./Foto";
 export default function FirmaOrden({
   p,
   verbo,
+  numeros,
+  conNumeros,
   pendiente,
   whatsapp,
   practica,
@@ -22,6 +24,9 @@ export default function FirmaOrden({
 }: {
   p: ParadaChofer;
   verbo: string;
+  /** Campos para el número pintado de cada volquete, y si ya están todos. */
+  numeros: React.ReactNode;
+  conNumeros: boolean;
   pendiente: boolean;
   /** Enlace de WhatsApp al cliente con la orden. */
   whatsapp: (firmado: boolean) => string;
@@ -109,7 +114,7 @@ export default function FirmaOrden({
   };
 
   const que = p.items.map((it) => ({ cantidad: it.cantidad, texto: NOMBRE_ITEM[it.servicio] ?? it.servicio }));
-  const listoParaFirmar = !pendiente && firmado && recibio.trim().length >= 2;
+  const listoParaFirmar = !pendiente && conNumeros && firmado && recibio.trim().length >= 2;
   const confirmar = "w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50";
 
   return (
@@ -126,6 +131,8 @@ export default function FirmaOrden({
           ))}
         </ul>
       </div>
+
+      {numeros}
 
       <div>
         <div className="mb-1 flex items-center justify-between">
@@ -172,16 +179,18 @@ export default function FirmaOrden({
           ✓ {verbo} y mandar orden
         </button>
       )}
+      {!conNumeros && <p className="text-center text-sm font-semibold text-amber-800">Falta el número del volquete</p>}
       <a
         href={whatsapp(false)}
         target="_blank"
         rel="noreferrer"
         onClick={(e) => {
-          if (pendiente || practica) e.preventDefault();
-          if (pendiente) return;
+          if (pendiente || practica || !conNumeros) e.preventDefault();
+          if (pendiente || !conNumeros) return;
           onConfirmar({ sinFirma: SIN_CLIENTE }, conFoto);
         }}
-        className="block w-full rounded-xl border-2 border-verde bg-white px-4 py-3 text-center font-bold text-verde"
+        aria-disabled={!conNumeros}
+        className={`block w-full rounded-xl border-2 border-verde bg-white px-4 py-3 text-center font-bold text-verde ${conNumeros ? "" : "opacity-50"}`}
       >
         El cliente no está · {verbo.toLowerCase()} y mandarle la orden
       </a>
