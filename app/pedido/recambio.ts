@@ -46,7 +46,7 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
 
   // Uno a la vez: si ya hay un recambio o retiro pendiente de este pedido, no se duplica.
   const abierto = seguimientos.find(estaAbierto);
-  if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de este pedido (${abierto.codigo_publico}).` };
+  if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de este pedido.` };
 
   const recambio = solicitud.tipo === "recambio";
   const carga = cargaDe(items.find((i) => i.servicio === "volquete")?.descripcion ?? "");
@@ -65,7 +65,6 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
       id,
       codigo,
       tipo,
-      origen: o.codigo_publico,
       servicio: `${tipo} de ${solicitud.cantidad === 1 ? "1 volquete" : `${solicitud.cantidad} volquetes`}`,
       lineas: [{ titulo: `${solicitud.cantidad}× ${recambio ? "Recambio de volquete" : "Retiro de volquete"}`, detalle: [carga, solicitud.comentario].filter(Boolean).join(" · ") }],
       cliente: empresa ? o.razon_social ?? "" : o.nombre_recibe,

@@ -121,7 +121,7 @@ export async function programarRetiro(origenId: string, camionId: string | null,
   try {
     const seguimientos = await seguimientosDe(o.id);
     const abierto = seguimientos.find(estaAbierto);
-    if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de ese pedido (${abierto.codigo_publico}).` };
+    if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de ese pedido.` };
     const quedan = volquetesQueQuedan(o.pedido_items, seguimientos);
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > quedan) return { ok: false, error: "Revisá cuántos volquetes hay que retirar." };
 

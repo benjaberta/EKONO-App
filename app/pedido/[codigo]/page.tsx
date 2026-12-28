@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos, tituloItems } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
+import { deQuien } from "@/lib/cliente";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { preciosPublicos } from "@/lib/tarifas";
 import PedirRecambio from "./PedirRecambio";
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-// Lo que ve el cliente en cada estado (sin datos personales: solo con el código no se ve nada privado).
+// Lo que ve el cliente en cada estado. De sus datos solo se muestra el apellido (o la empresa).
 const ESTADO_CLIENTE: Record<string, { titulo: string; texto: string; paso: number }> = {
   pendiente_de_aprobacion: { titulo: "Pendiente de aprobación", texto: "EKONO está revisando disponibilidad y precio. Te escribimos por WhatsApp.", paso: 1 },
   aprobado_pago_anticipado: { titulo: "Aprobado · falta el pago", texto: "Transferí el total y subí el comprobante acá abajo para confirmar la entrega.", paso: 2 },
@@ -71,7 +72,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, tipo_cliente, es_en_san_francisco, estado, suelo_etapa, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
+    .select("id, codigo_publico, tipo, tipo_cliente, nombre_recibe, razon_social, es_en_san_francisco, estado, suelo_etapa, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -99,6 +100,8 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
   const items = [...(p.pedido_items as { servicio: string; descripcion: string; cantidad: number; creado_en: string }[])].sort((a, b) =>
     a.creado_en.localeCompare(b.creado_en),
   );
+  const quien = deQuien(p.nombre_recibe, p.razon_social);
+  const nombre = `${p.tipo === "nuevo" ? tituloItems(items) : nombreTipoPedido(p.tipo)} de ${quien}`;
   const titulo = "font-display text-xs font-extrabold uppercase tracking-widest text-verde";
   const pasos = suelo ? PASOS_SUELO : p.tipo === "retiro" ? PASOS_RETIRO : PASOS;
   const origen = (p.pedido_origen as unknown as { codigo_publico: string } | null)?.codigo_publico;
@@ -112,11 +115,8 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
     <div className="space-y-5">
       <div>
         <p className={titulo}>{suelo ? "Movimiento de suelo" : p.tipo === "nuevo" ? "Tu pedido" : `${nombreTipoPedido(p.tipo)} de volquete`}</p>
-        <h1 className="mt-1 font-display text-2xl font-black">{tituloItems(items)}</h1>
-        <p className="mt-1 text-sm text-suave">
-          Código {p.codigo_publico}
-          {origen && <> · del pedido <Link href={`/pedido/${origen}`} className="font-semibold text-verde">{origen}</Link></>}
-        </p>
+        <h1 className="mt-1 font-display text-2xl font-black">{nombre}</h1>
+        {origen && <Link href={`/pedido/${origen}`} className="mt-1 inline-block text-sm font-semibold text-verde">Ver el pedido original</Link>}
       </div>
 
       <section className="rounded-r-xl border-l-4 border-verde bg-aviso p-4">
@@ -142,7 +142,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
       {volquetes > 0 &&
         (seguimiento ? (
           <Link href={`/pedido/${seguimiento.codigo_publico}`} className="block rounded-xl border border-verde bg-white p-4">
-            <span className="block font-semibold">Ya pediste el {nombreTipoPedido(seguimiento.tipo).toLowerCase()}: {seguimiento.codigo_publico}</span>
+            <span className="block font-semibold">Ya pediste el {nombreTipoPedido(seguimiento.tipo).toLowerCase()}</span>
             <span className="mt-0.5 block text-sm text-verde">Ver cómo va →</span>
           </Link>
         ) : (
@@ -158,7 +158,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         <PropuestaFecha
           codigo={p.codigo_publico}
           texto={propuesta}
-          whatsapp={wapp ? enlaceWhatsapp(wapp, `Hola EKONO, por el pedido ${p.codigo_publico}: el ${propuesta} no puedo. ¿Qué otro día tienen?`) : null}
+          whatsapp={wapp ? enlaceWhatsapp(wapp, `Hola EKONO, soy ${quien}. Por mi pedido (${tituloItems(items)}): el ${propuesta} no puedo. ¿Qué otro día tienen?`) : null}
         />
       )}
 
@@ -200,7 +200,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
       {wapp && (
         <a
-          href={enlaceWhatsapp(wapp, `Hola EKONO, te escribo por ${suelo ? "la consulta de movimiento de suelo" : "el pedido"} ${p.codigo_publico}.`)}
+          href={enlaceWhatsapp(wapp, `Hola EKONO, soy ${quien}. Te escribo por mi ${suelo ? "consulta de movimiento de suelo" : p.tipo === "nuevo" ? `pedido (${tituloItems(items)})` : `${nombreTipoPedido(p.tipo).toLowerCase()} de volquete`}.`)}
           target="_blank"
           rel="noreferrer"
           className="block w-full rounded-xl border border-borde bg-white py-3.5 text-center font-semibold"
@@ -208,6 +208,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           Consultar por WhatsApp
         </a>
       )}
+      <p className="text-center text-xs text-suave">Ref. {p.codigo_publico}</p>
     </div>
   );
 }

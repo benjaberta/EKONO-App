@@ -51,14 +51,14 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
   const fecha = fechaCorta(p.fecha);
   if (p.estado === "pendiente_de_aprobacion" && p.propuesta && !p.propuesta.respuesta) {
     const pedida = p.loAntesPosible ? "los próximos días" : `el ${fecha}`;
-    return `${hola}! Te escribimos de EKONO por tu pedido ${p.codigo}. Para ${pedida} no tenemos disponibilidad, pero te lo podemos llevar el ${textoPropuesta(p.propuesta.fecha, p.propuesta.horario)}. ¿Te sirve? Confirmalo con un toque acá: ${p.urlCliente}`;
+    return `${hola}! Te escribimos de EKONO por tu pedido. Para ${pedida} no tenemos disponibilidad, pero te lo podemos llevar el ${textoPropuesta(p.propuesta.fecha, p.propuesta.horario)}. ¿Te sirve? Confirmalo con un toque acá: ${p.urlCliente}`;
   }
   switch (p.estado as Estado) {
     case "aprobado_pago_anticipado":
-      return `${hola}! Tu pedido ${p.codigo} de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, transferí el total y subí el comprobante acá: ${p.urlCliente}`;
+      return `${hola}! Tu pedido de EKONO fue aprobado. Total: ${pesos(total)}. Para confirmar la entrega del ${fecha}, transferí el total y subí el comprobante acá: ${p.urlCliente}`;
     case "entrega_confirmada":
-      if (p.tipo === "retiro") return `${hola}! El retiro de tu volquete de EKONO (${p.codigo}) está confirmado para el ${fecha}.${total ? ` Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}).` : ""} Podés seguirlo acá: ${p.urlCliente}`;
-      return `${hola}! Tu pedido ${p.codigo} de EKONO está confirmado para el ${fecha}. Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}). Podés seguirlo acá: ${p.urlCliente}`;
+      if (p.tipo === "retiro") return `${hola}! El retiro de tu volquete de EKONO está confirmado para el ${fecha}.${total ? ` Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}).` : ""} Podés seguirlo acá: ${p.urlCliente}`;
+      return `${hola}! Tu pedido de EKONO está confirmado para el ${fecha}. Total: ${pesos(total)} (${NOMBRE_PAGO[p.formaPago] ?? p.formaPago}). Podés seguirlo acá: ${p.urlCliente}`;
     case "entregado":
       return p.volquetes > 0
         ? `${hola}! Ya te dejamos ${p.volquetes === 1 ? "el volquete" : "los volquetes"} de EKONO. Cuando ${p.volquetes === 1 ? "esté lleno" : "estén llenos"}, pedí el recambio o el retiro desde acá: ${p.urlCliente}`
@@ -66,9 +66,9 @@ function mensajeCliente(p: PedidoPanel, total: number | null) {
     case "retirado":
       return `${hola}! Ya retiramos ${p.tipo === "retiro" ? "el volquete" : "tu pedido"} de EKONO. ¡Gracias por elegirnos!`;
     case "rechazado":
-      return `${hola}, te escribimos de EKONO por tu pedido ${p.codigo}. Lamentablemente no podemos tomarlo para el ${fecha}.`;
+      return `${hola}, te escribimos de EKONO por tu pedido. Lamentablemente no podemos tomarlo para el ${fecha}.`;
     default:
-      return `${hola}, te escribimos de EKONO por tu pedido ${p.codigo}.`;
+      return `${hola}, te escribimos de EKONO por tu pedido.`;
   }
 }
 
@@ -249,7 +249,7 @@ export default function AccionesPedido({ pedido, items }: { pedido: PedidoPanel;
           <>
             {pedido.enCurso ? (
               <p className="rounded-lg bg-emerald-100 px-3 py-2 text-sm text-emerald-900">
-                {pedido.enCurso.tipo} en curso: <Link href={`/panel/${pedido.enCurso.id}`} className="font-semibold underline">{pedido.enCurso.codigo}</Link>
+                {pedido.enCurso.tipo} en curso: <Link href={`/panel/${pedido.enCurso.id}`} className="font-semibold underline">verlo</Link>
               </p>
             ) : pedido.enObra > 0 ? (
               <Link href={`/panel/rutas?pedido=${pedido.id}`} className={`${btn} block bg-verde text-center text-white`}>Programar retiro</Link>

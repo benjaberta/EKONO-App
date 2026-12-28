@@ -12,6 +12,7 @@ import { enviarFotos } from "./fotos";
 export type Envio = {
   id: string;
   codigo: string;
+  direccion?: string; // falta en lo que quedó guardado con una versión anterior
   cobrado: number | null;
   orden: DatosOrden | null;
   hechoEn: string; // momento real de la entrega, aunque se envíe después

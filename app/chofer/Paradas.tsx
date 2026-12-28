@@ -113,7 +113,7 @@ function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: 
       return practica.hacer(p.id, cobro);
     }
     if (conFoto) fotoLista(p.id);
-    agregarEnvio({ id: p.id, codigo: p.codigo, cobrado: cobro, orden, hechoEn: new Date().toISOString() });
+    agregarEnvio({ id: p.id, codigo: p.codigo, direccion: p.direccion, cobrado: cobro, orden, hechoEn: new Date().toISOString() });
     setPaso("");
   };
   const avisar = () => {
