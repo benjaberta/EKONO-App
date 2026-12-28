@@ -7,7 +7,7 @@ import { type EtapaSuelo, etapaInfo, ETAPAS_SUELO, mensajeSuelo } from "@/lib/su
 import { cambiarEtapaSuelo, type CambioSuelo } from "../actions";
 
 type Props = {
-  pedido: { id: string; codigo: string; etapa: EtapaSuelo; nombre: string; whatsapp: string; fecha: string; sinFecha: boolean; total: number | null; urlCliente: string };
+  pedido: { id: string; etapa: EtapaSuelo; nombre: string; whatsapp: string; fecha: string; sinFecha: boolean; total: number | null; urlCliente: string };
   detalle: { trabajo: string; superficie: string; comentario: string };
 };
 

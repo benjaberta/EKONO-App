@@ -70,7 +70,7 @@ async function retirarOrigen(origenId: string, pedidoId: string, tipo: string) {
   // Si el pedido también tiene obrador o baño, esos siguen en obra: no se cierra hasta retirarlos.
   const quedanOtros = o.pedido_items.some((i: { servicio: string }) => i.servicio === "obrador" || i.servicio === "bano");
   const parcial = cubiertos < total || quedanOtros;
-  const motivo = `${nombreTipoPedido(tipo)} ${hijo?.codigo_publico ?? ""}${cubiertos < total ? ` (${cubiertos} de ${total} volquetes)` : quedanOtros ? " (volquetes retirados; el obrador o baño sigue en obra)" : ""}`.trim();
+  const motivo = `${nombreTipoPedido(tipo)} ${hijo?.codigo_corto ?? ""}${cubiertos < total ? ` (${cubiertos} de ${total} volquetes)` : quedanOtros ? " (volquetes retirados; el obrador o baño sigue en obra)" : ""}`.trim();
 
   if (!parcial) await db.from("pedidos").update({ estado: "retirado", actualizado_en: new Date().toISOString() }).eq("id", origenId);
   await db.from("cambios_estado_pedido").insert({ pedido_id: origenId, estado_anterior: o.estado, estado_nuevo: parcial ? o.estado : "retirado", motivo });

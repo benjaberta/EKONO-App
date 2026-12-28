@@ -39,13 +39,13 @@ export async function estadoObradores(): Promise<EstadoObradores> {
     db.from("inventario").select("total, en_obra_previo").eq("item", "obrador").maybeSingle(),
     db
       .from("pedidos")
-      .select("id, codigo_publico, estado, tipo, razon_social, nombre_recibe, direccion, localidad, entregado_en, pedido_items!inner(servicio, cantidad, meses)")
+      .select("id, codigo_corto, estado, tipo, razon_social, nombre_recibe, direccion, localidad, entregado_en, pedido_items!inner(servicio, cantidad, meses)")
       .in("estado", ["entregado", "aprobado_pago_anticipado", "entrega_confirmada"])
       .eq("pedido_items.servicio", "obrador"),
   ]);
   const total = inv?.total ?? 0;
   const previos = inv?.en_obra_previo ?? 0;
-  type Fila = { id: string; codigo_publico: string; estado: string; tipo: string | null; razon_social: string | null; nombre_recibe: string; direccion: string; localidad: string | null; entregado_en: string | null; pedido_items: { cantidad: number; meses: number | null }[] };
+  type Fila = { id: string; codigo_corto: string; estado: string; tipo: string | null; razon_social: string | null; nombre_recibe: string; direccion: string; localidad: string | null; entregado_en: string | null; pedido_items: { cantidad: number; meses: number | null }[] };
   const filas = ((pedidos ?? []) as Fila[]).filter((p) => p.tipo !== "retiro");
   const cant = (p: Fila) => p.pedido_items.reduce((n, i) => n + i.cantidad, 0);
 
@@ -54,7 +54,7 @@ export async function estadoObradores(): Promise<EstadoObradores> {
     .map((p) => {
       const desde = p.entregado_en ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Cordoba" }).format(new Date(p.entregado_en)) : null;
       const meses = Math.max(1, ...p.pedido_items.map((i) => i.meses ?? 1));
-      return { pedidoId: p.id, codigo: p.codigo_publico, cliente: p.razon_social || p.nombre_recibe, direccion: p.direccion, localidad: p.localidad ?? "", cantidad: cant(p), desde, vence: desde ? sumarMeses(desde, meses) : null };
+      return { pedidoId: p.id, codigo: p.codigo_corto, cliente: p.razon_social || p.nombre_recibe, direccion: p.direccion, localidad: p.localidad ?? "", cantidad: cant(p), desde, vence: desde ? sumarMeses(desde, meses) : null };
     })
     .sort((a, b) => (a.vence ?? "9").localeCompare(b.vence ?? "9"));
 

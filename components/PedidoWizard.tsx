@@ -134,7 +134,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [p, setP] = useState<Pedido>(pedidoVacio);
   const [paso, setPaso] = useState<PasoId>("servicio");
   const [errores, setErrores] = useState<Record<string, string>>({});
-  const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string } | null>(null);
+  const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string; corto?: string } | null>(null);
   const [enviando, startTransition] = useTransition();
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
@@ -229,7 +229,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
         const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok) guardarRecordados(p);
         if (r.ok && p.servicios.includes("volquete")) guardarVolquete(r.codigo, p.calle);
-        setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
+        setEnvio(r.ok ? { ok: true, codigo: r.codigo, corto: r.corto } : { ok: false, msg: r.error });
       });
       return;
     }
@@ -268,7 +268,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             {consulta ? "¡Recibimos tu consulta!" : "¡Recibimos tu pedido!"}
           </h1>
           <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
-            <strong>{nombreServicios(p.servicios)} de {deQuien(p.nombre, p.tipoCliente === "empresa" ? p.razonSocial : null)}</strong>
+            <strong>{nombreServicios(p.servicios)} de {deQuien(p.nombre, p.tipoCliente === "empresa" ? p.razonSocial : null)}</strong>{envio.corto && <span className="whitespace-nowrap text-suave"> · {envio.corto}</span>}
             <span className="block text-sm text-suave">{p.calle.trim()}{!consulta && ` · ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}`}</span>
           </p>
           {/* El pedido ya está guardado: que no parezca que falta mandar el WhatsApp para que valga. */}
@@ -344,7 +344,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               wapp,
               consulta
                 ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo: ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
-                : `Hola EKONO, soy ${p.nombre.trim()}. Te escribo por mi pedido: ${nombreServicios(p.servicios)} en ${p.calle.trim()}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}.`,
+                : `Hola EKONO, soy ${p.nombre.trim()}. Te escribo por mi pedido ${envio.corto}: ${nombreServicios(p.servicios)} en ${p.calle.trim()}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}.`,
             )}
             target="_blank"
             rel="noreferrer"

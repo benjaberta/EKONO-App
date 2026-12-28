@@ -72,7 +72,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, tipo_cliente, nombre_recibe, razon_social, es_en_san_francisco, estado, suelo_etapa, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
+    .select("id, codigo_publico, codigo_corto, tipo, tipo_cliente, nombre_recibe, razon_social, es_en_san_francisco, estado, suelo_etapa, forma_pago, fecha_solicitada, lo_antes_posible, total_estimado, comprobante_subido_en, fecha_propuesta, horario_propuesto, propuesta_respuesta, pedido_origen:pedido_origen_id(codigo_publico), pedido_items(servicio, descripcion, cantidad, creado_en), ordenes_entrega(numero)")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -115,7 +115,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
     <div className="space-y-5">
       <div>
         <p className={titulo}>{suelo ? "Movimiento de suelo" : p.tipo === "nuevo" ? "Tu pedido" : `${nombreTipoPedido(p.tipo)} de volquete`}</p>
-        <h1 className="mt-1 font-display text-2xl font-black">{nombre}</h1>
+        <h1 className="mt-1 font-display text-2xl font-black">{nombre} <span className="whitespace-nowrap text-base font-semibold text-suave">· {p.codigo_corto}</span></h1>
         {origen && <Link href={`/pedido/${origen}`} className="mt-1 inline-block text-sm font-semibold text-verde">Ver el pedido original</Link>}
       </div>
 
@@ -158,7 +158,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         <PropuestaFecha
           codigo={p.codigo_publico}
           texto={propuesta}
-          whatsapp={wapp ? enlaceWhatsapp(wapp, `Hola EKONO, soy ${quien}. Por mi pedido (${tituloItems(items)}): el ${propuesta} no puedo. ¿Qué otro día tienen?`) : null}
+          whatsapp={wapp ? enlaceWhatsapp(wapp, `Hola EKONO, soy ${quien}. Por mi pedido ${p.codigo_corto} (${tituloItems(items)}): el ${propuesta} no puedo. ¿Qué otro día tienen?`) : null}
         />
       )}
 
@@ -200,7 +200,7 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
 
       {wapp && (
         <a
-          href={enlaceWhatsapp(wapp, `Hola EKONO, soy ${quien}. Te escribo por mi ${suelo ? "consulta de movimiento de suelo" : p.tipo === "nuevo" ? `pedido (${tituloItems(items)})` : `${nombreTipoPedido(p.tipo).toLowerCase()} de volquete`}.`)}
+          href={enlaceWhatsapp(wapp, `Hola EKONO, soy ${quien}. Te escribo por mi ${suelo ? "consulta de movimiento de suelo" : p.tipo === "nuevo" ? `pedido (${tituloItems(items)})` : `${nombreTipoPedido(p.tipo).toLowerCase()} de volquete`}: ${p.codigo_corto}.`)}
           target="_blank"
           rel="noreferrer"
           className="block w-full rounded-xl border border-borde bg-white py-3.5 text-center font-semibold"
@@ -208,7 +208,6 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           Consultar por WhatsApp
         </a>
       )}
-      <p className="text-center text-xs text-suave">Ref. {p.codigo_publico}</p>
     </div>
   );
 }

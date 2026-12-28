@@ -46,7 +46,7 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
 
   // Uno a la vez: si ya hay un recambio o retiro pendiente de este pedido, no se duplica.
   const abierto = seguimientos.find(estaAbierto);
-  if (abierto) return { ok: false, error: `Ya hay un recambio o retiro en curso de este pedido.` };
+  if (abierto) return { ok: false, error: "Ya hay un recambio o retiro en curso de este pedido." };
 
   const recambio = solicitud.tipo === "recambio";
   const carga = cargaDe(items.find((i) => i.servicio === "volquete")?.descripcion ?? "");
@@ -56,14 +56,14 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
     .join(" · ");
 
   try {
-    const { id, codigo } = await crearSeguimiento(o, { tipo: solicitud.tipo, cantidad: solicitud.cantidad, fecha, loAntesPosible: solicitud.loAntesPosible, descripcion });
+    const { id, codigo, corto } = await crearSeguimiento(o, { tipo: solicitud.tipo, cantidad: solicitud.cantidad, fecha, loAntesPosible: solicitud.loAntesPosible, descripcion });
 
     const empresa = o.tipo_cliente === "industrial";
     const [y, m, d] = fecha.split("-").map(Number);
     const tipo = nombreTipoPedido(solicitud.tipo);
     await avisarPedidoNuevo({
       id,
-      codigo,
+      codigo: corto,
       tipo,
       servicio: `${tipo} de ${solicitud.cantidad === 1 ? "1 volquete" : `${solicitud.cantidad} volquetes`}`,
       lineas: [{ titulo: `${solicitud.cantidad}× ${recambio ? "Recambio de volquete" : "Retiro de volquete"}`, detalle: [carga, solicitud.comentario].filter(Boolean).join(" · ") }],

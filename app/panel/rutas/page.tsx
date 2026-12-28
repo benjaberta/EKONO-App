@@ -18,11 +18,12 @@ export default function RutasPage({ searchParams }: PageProps<"/panel/rutas">) {
 }
 
 const CAMPOS =
-  "id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, fecha_solicitada, lo_antes_posible, camion_id, ruta_fecha, ruta_orden, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad)";
+  "id, codigo_publico, codigo_corto, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, fecha_solicitada, lo_antes_posible, camion_id, ruta_fecha, ruta_orden, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad)";
 
 type Fila = {
   id: string;
   codigo_publico: string;
+  codigo_corto: string;
   tipo: string;
   estado: string;
   direccion: string;
@@ -47,7 +48,7 @@ type Fila = {
   pedido_items: { servicio: string; descripcion: string | null; cantidad: number }[];
 };
 
-type FilaObra = Pick<Fila, "id" | "codigo_publico" | "direccion" | "localidad" | "ubicacion_volquete" | "nombre_recibe" | "razon_social"> & {
+type FilaObra = Pick<Fila, "id" | "codigo_corto" | "direccion" | "localidad" | "ubicacion_volquete" | "nombre_recibe" | "razon_social"> & {
   entregado_en: string | null;
   pedido_items: { servicio: string; cantidad: number }[];
   seguimientos: Seguimiento[];
@@ -56,6 +57,7 @@ type FilaObra = Pick<Fila, "id" | "codigo_publico" | "direccion" | "localidad" |
 const aParada = (f: Fila): Parada => ({
   id: f.id,
   codigo: f.codigo_publico,
+  corto: f.codigo_corto,
   tipo: f.tipo,
   estado: f.estado,
   direccion: f.direccion,
@@ -100,7 +102,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
     // Volquetes en obra, para programar su retiro: los que hace más que están, primero.
     db
       .from("pedidos")
-      .select("id, codigo_publico, direccion, localidad, ubicacion_volquete, nombre_recibe, razon_social, entregado_en, pedido_items(servicio, cantidad), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado, pedido_items(servicio, cantidad))")
+      .select("id, codigo_corto, direccion, localidad, ubicacion_volquete, nombre_recibe, razon_social, entregado_en, pedido_items(servicio, cantidad), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado, pedido_items(servicio, cantidad))")
       .eq("estado", "entregado")
       .is("suelo_etapa", null)
       .neq("tipo", "retiro")
@@ -114,7 +116,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
     .filter((f) => !f.seguimientos.some(estaAbierto))
     .map((f) => ({
       id: f.id,
-      codigo: f.codigo_publico,
+      codigo: f.codigo_corto,
       direccion: f.direccion,
       localidad: f.localidad,
       enLaCalle: f.ubicacion_volquete === "calle",

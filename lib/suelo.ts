@@ -26,7 +26,7 @@ export function detalleSuelo(descripcion: string | null | undefined) {
 }
 
 /** Mensaje de WhatsApp para el cliente, según la etapa. */
-export function mensajeSuelo(p: { nombre: string; codigo: string; etapa: string; trabajo: string; total: number | null; fecha: string; urlCliente: string }) {
+export function mensajeSuelo(p: { nombre: string; etapa: string; trabajo: string; total: number | null; fecha: string; urlCliente: string }) {
   const hola = `Hola ${p.nombre.trim().split(" ")[0]}`;
   const trabajo = p.trabajo.startsWith("Otro") ? "movimiento de suelo" : `movimiento de suelo (${p.trabajo.toLowerCase()})`;
   switch (p.etapa) {

@@ -24,7 +24,7 @@ const MENSUALES = new Set(["obrador", "bano"]);
 const diaAR = (ts: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Cordoba" }).format(new Date(ts));
 
 type Item = { servicio: string; cantidad: number; meses: number | null };
-type Pedido = { codigo_publico: string; estado: string; suelo_etapa: string | null; lo_antes_posible: boolean; tipo: string | null; direccion: string; fecha_solicitada: string; entregado_en: string | null; pedido_items: Item[] };
+type Pedido = { codigo_publico: string; codigo_corto: string; estado: string; suelo_etapa: string | null; lo_antes_posible: boolean; tipo: string | null; direccion: string; fecha_solicitada: string; entregado_en: string | null; pedido_items: Item[] };
 
 /** El próximo aniversario mensual de la entrega (cuando arranca un nuevo mes de alquiler). */
 const proximoVencimiento = (desde: string, hoy: string) => {
@@ -43,7 +43,7 @@ async function Contenido() {
     db.from("pagos_empresa").select("fecha, monto").eq("empresa_id", e.id).order("fecha", { ascending: false }).limit(10),
     db
       .from("pedidos")
-      .select("codigo_publico, estado, suelo_etapa, lo_antes_posible, tipo, direccion, fecha_solicitada, entregado_en, pedido_items(servicio, cantidad, meses)")
+      .select("codigo_publico, codigo_corto, estado, suelo_etapa, lo_antes_posible, tipo, direccion, fecha_solicitada, entregado_en, pedido_items(servicio, cantidad, meses)")
       .eq("cuit", e.cuit)
       .in("estado", ["pendiente_de_aprobacion", "aprobado_pago_anticipado", "entrega_confirmada", "entregado"])
       .order("fecha_solicitada"),
@@ -118,7 +118,7 @@ async function Contenido() {
               return (
                 <li key={p.codigo_publico}>
                   <Link href={`/pedido/${p.codigo_publico}`} className="block py-2.5 hover:text-verde">
-                    <p className="font-semibold">{detalle(p.pedido_items)}</p>
+                    <p className="font-semibold">{detalle(p.pedido_items)} <span className="text-xs text-suave">{p.codigo_corto}</span></p>
                     <p className="text-sm text-suave">
                       {p.direccion}
                       {desde && ` · desde ${fechaNumerica(desde)}`}
@@ -140,7 +140,7 @@ async function Contenido() {
               <li key={p.codigo_publico}>
                 <Link href={`/pedido/${p.codigo_publico}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-verde">
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold">{detalle(p.pedido_items)}</span>
+                    <span className="block truncate font-semibold">{detalle(p.pedido_items)} <span className="text-xs text-suave">{p.codigo_corto}</span></span>
                     <span className="block truncate text-sm text-suave">{p.direccion} · {p.suelo_etapa && p.lo_antes_posible ? "a coordinar" : fechaCorta(p.fecha_solicitada)}</span>
                   </span>
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${(p.suelo_etapa ? etapaInfo(p.suelo_etapa) : estadoInfo(p.estado)).color}`}>{p.suelo_etapa === "para_llamar" ? "Consulta recibida" : (p.suelo_etapa ? etapaInfo(p.suelo_etapa) : estadoInfo(p.estado)).titulo}</span>

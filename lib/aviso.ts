@@ -62,7 +62,7 @@ export function armarEmail(d: DatosAviso) {
   </td></tr>
   <tr><td style="padding:24px 28px 8px">
     <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.suelo ? d.cliente : `${d.servicio} · ${d.cliente}`)}</div>
-    <div style="color:#5d6f63;font-size:14px;margin-top:4px">${d.suelo ? "Para llamar y coordinar" : "Pendiente de aprobación"} · Ref. ${esc(d.codigo)}</div>
+    <div style="color:#5d6f63;font-size:14px;margin-top:4px">${d.suelo ? "Para llamar y coordinar" : "Pendiente de aprobación"} · ${esc(d.codigo)}</div>
   </td></tr>
   ${d.finde ? `<tr><td style="padding:12px 28px 0">
     <div style="background:#fff4d6;border-left:4px solid #d97706;padding:12px 16px;color:#78350f;font-size:15px">
@@ -112,7 +112,7 @@ export function armarEmail(d: DatosAviso) {
 </table></td></tr></table></body></html>`;
 
   const texto = [
-    `${titulo} · ${d.cliente} (${d.suelo ? "para llamar y coordinar" : "pendiente de aprobación"}) · Ref. ${d.codigo}`,
+    `${titulo} · ${d.cliente} (${d.suelo ? "para llamar y coordinar" : "pendiente de aprobación"}) · ${d.codigo}`,
     ...(d.finde ? [`⚠️ FIN DE SEMANA (ordenanza): el cliente puede tenerlo el finde. Dónde dejarlo: ${d.finde}. Coordinar con el cliente.`] : []),
     ...(d.fueraDeSF ? [`⚠️ FUERA DE SAN FRANCISCO (${d.fueraDeSF}): analizar el traslado y avisar al cliente antes de aprobar.`] : []),
     `Cliente: ${d.cliente}${d.cuit ? ` · CUIT ${d.cuit}` : ""}`,
@@ -189,7 +189,7 @@ export async function avisarComprobante(d: { id: string; codigo: string; cliente
     <a href="${esc(panel)}" style="display:inline-block;background:#14934b;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:10px;letter-spacing:1px">VER COMPROBANTE</a>
   </td></tr>
 </table></td></tr></table></body></html>`;
-  const texto = `${d.cliente} subió el comprobante de transferencia (${d.total}) · Ref. ${d.codigo}.\nRevisá que el pago haya entrado y confirmá la entrega: ${panel}`;
+  const texto = `${d.cliente} subió el comprobante de transferencia (${d.total}) · ${d.codigo}.\nRevisá que el pago haya entrado y confirmá la entrega: ${panel}`;
   return enviarMail(`Comprobante de pago · ${d.cliente} · ${d.total} · ${d.codigo}`, html, texto, d.codigo);
 }
 
