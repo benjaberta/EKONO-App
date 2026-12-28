@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { crearPedido } from "@/app/actions";
 import Link from "next/link";
 import Logo from "@/components/Logo";
+import VolqueteLleno, { guardarVolquete } from "@/components/VolqueteLleno";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import type { PreciosPublicos } from "@/lib/tarifas";
@@ -225,6 +226,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
       startTransition(async () => {
         const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok) guardarRecordados(p);
+        if (r.ok && p.servicios.includes("volquete")) guardarVolquete(r.codigo, p.calle);
         setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
       });
       return;
@@ -354,6 +356,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
       {paso === "servicio" && (
         <Seccion titulo="¿Qué necesitás?" tituloRef={tituloRef}>
+          {p.servicios.length === 0 && <VolqueteLleno />}
           {ultimo && p.servicios.length === 0 && (
             <button
               type="button"

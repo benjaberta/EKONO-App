@@ -80,7 +80,7 @@ export async function pedirRecambio(codigoOrigen: string, s: SolicitudRecambio):
       horario: (NOMBRE_HORARIO.todo ?? "").toLowerCase(),
       recibe: o.nombre_recibe,
       whatsapp: o.whatsapp,
-      pago: NOMBRE_PAGO[o.forma_pago] ?? o.forma_pago,
+      pago: recambio ? (NOMBRE_PAGO[o.forma_pago] ?? o.forma_pago) : "Sin cargo",
       fueraDeSF: o.es_en_san_francisco ? undefined : o.localidad ?? "otra localidad",
     });
 

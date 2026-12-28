@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import Logo from "@/components/Logo";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { enlaceWhatsapp } from "@/lib/empresa";
-import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos } from "@/lib/panel";
+import { cantidadItem, fechaCorta, NOMBRE_ITEM, NOMBRE_PAGO, pesos, tituloItems } from "@/lib/panel";
 import { CODIGO_VALIDO } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { preciosPublicos } from "@/lib/tarifas";
@@ -29,6 +29,11 @@ const ESTADO_CLIENTE: Record<string, { titulo: string; texto: string; paso: numb
   entregado: { titulo: "Entregado", texto: "¡Gracias por elegir EKONO!", paso: 4 },
   retirado: { titulo: "Retirado", texto: "EKONO ya retiró el volquete. ¡Gracias por elegirnos!", paso: 4 },
   rechazado: { titulo: "No pudimos tomar el pedido", texto: "Escribinos por WhatsApp y vemos otra fecha u opción.", paso: 0 },
+};
+// Un retiro: mismo recorrido, con sus palabras (y sin hablar de precio: es sin cargo).
+const ESTADO_RETIRO: Record<string, { titulo: string; texto: string; paso: number }> = {
+  pendiente_de_aprobacion: { titulo: "Recibimos tu pedido de retiro", texto: "EKONO te confirma el día por WhatsApp.", paso: 1 },
+  entrega_confirmada: { titulo: "Retiro confirmado", texto: "Ya está agendado. No hace falta que hagas nada más.", paso: 3 },
 };
 // Movimiento de suelo: sus propias etapas.
 const ESTADO_SUELO: Record<string, { titulo: string; texto: string; paso: number }> = {
@@ -84,10 +89,11 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
           ? { titulo: "Pediste otra fecha", texto: "EKONO te escribe por WhatsApp para coordinar el día.", paso: 1 }
           : suelo
             ? (ESTADO_SUELO[suelo] ?? ESTADO_SUELO.para_llamar)
-          : (ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion);
+          : ((p.tipo === "retiro" ? ESTADO_RETIRO[p.estado] : undefined) ?? ESTADO_CLIENTE[p.estado] ?? ESTADO_CLIENTE.pendiente_de_aprobacion);
   const orden = (Array.isArray(p.ordenes_entrega) ? p.ordenes_entrega[0] : p.ordenes_entrega) as { numero: number } | null | undefined;
   const esperaPago = p.estado === "aprobado_pago_anticipado" && p.forma_pago === "transferencia";
   const total = p.total_estimado == null ? null : Number(p.total_estimado);
+  const sinCargo = p.tipo === "retiro" && !total; // el retiro ya está pago con el volquete
   const datosTransferencia = process.env.EKONO_TRANSFERENCIA?.trim();
   const wapp = process.env.EKONO_WAPP ?? "";
   const items = [...(p.pedido_items as { servicio: string; descripcion: string; cantidad: number; creado_en: string }[])].sort((a, b) =>
@@ -106,12 +112,11 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
     <div className="space-y-5">
       <div>
         <p className={titulo}>{suelo ? "Movimiento de suelo" : p.tipo === "nuevo" ? "Tu pedido" : `${nombreTipoPedido(p.tipo)} de volquete`}</p>
-        <h1 className="mt-1 font-display text-3xl font-black tracking-wide">{p.codigo_publico}</h1>
-        {origen && (
-          <p className="mt-1 text-sm text-suave">
-            Del pedido <Link href={`/pedido/${origen}`} className="font-semibold text-verde">{origen}</Link>
-          </p>
-        )}
+        <h1 className="mt-1 font-display text-2xl font-black">{tituloItems(items)}</h1>
+        <p className="mt-1 text-sm text-suave">
+          Código {p.codigo_publico}
+          {origen && <> · del pedido <Link href={`/pedido/${origen}`} className="font-semibold text-verde">{origen}</Link></>}
+        </p>
       </div>
 
       <section className="rounded-r-xl border-l-4 border-verde bg-aviso p-4">
@@ -134,6 +139,21 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         )}
       </section>
 
+      {volquetes > 0 &&
+        (seguimiento ? (
+          <Link href={`/pedido/${seguimiento.codigo_publico}`} className="block rounded-xl border border-verde bg-white p-4">
+            <span className="block font-semibold">Ya pediste el {nombreTipoPedido(seguimiento.tipo).toLowerCase()}: {seguimiento.codigo_publico}</span>
+            <span className="mt-0.5 block text-sm text-verde">Ver cómo va →</span>
+          </Link>
+        ) : (
+          <PedirRecambio
+            codigo={p.codigo_publico}
+            volquetes={volquetes}
+            // Precio del recambio a la vista solo para particulares en San Francisco (igual que al pedir).
+            precio={p.tipo_cliente === "particular" && p.es_en_san_francisco ? (await preciosPublicos()).volquete : null}
+          />
+        ))}
+
       {propuesta && !p.propuesta_respuesta && (
         <PropuestaFecha
           codigo={p.codigo_publico}
@@ -154,8 +174,9 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
         </ul>
         <dl className="mt-2 space-y-1 border-t border-borde pt-3 text-[0.95rem]">
           <div className="flex justify-between gap-4"><dt className="text-suave">{suelo ? "Fecha" : p.tipo === "retiro" ? "Retiro" : "Entrega"}</dt><dd className="font-semibold">{consulta ? "A coordinar" : p.lo_antes_posible && p.estado === "pendiente_de_aprobacion" ? "Lo antes posible" : fechaCorta(p.fecha_solicitada)}</dd></div>
-          <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{suelo ? "A coordinar" : (NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago)}</dd></div>
-          {total != null && p.estado !== "rechazado" && suelo !== "para_llamar" && (
+          {!sinCargo && <div className="flex justify-between gap-4"><dt className="text-suave">Pago</dt><dd>{suelo ? "A coordinar" : (NOMBRE_PAGO[p.forma_pago] ?? p.forma_pago)}</dd></div>}
+          {sinCargo && <div className="flex justify-between gap-4"><dt className="font-bold">Total</dt><dd className="font-display text-lg font-extrabold text-verde">Sin cargo</dd></div>}
+          {!sinCargo && total != null && p.estado !== "rechazado" && suelo !== "para_llamar" && (
             <div className="flex justify-between gap-4"><dt className="font-bold">Total</dt><dd className="font-display text-lg font-extrabold text-verde">{pesos(total)}</dd></div>
           )}
         </dl>
@@ -176,21 +197,6 @@ async function DetallePedido({ params }: { params: PageProps<"/pedido/[codigo]">
       {p.comprobante_subido_en && !esperaPago && p.forma_pago === "transferencia" && (
         <p className="rounded-xl bg-aviso p-3 text-sm text-texto/80">✓ Recibimos tu comprobante de pago.</p>
       )}
-
-      {volquetes > 0 &&
-        (seguimiento ? (
-          <Link href={`/pedido/${seguimiento.codigo_publico}`} className="block rounded-xl border border-verde bg-white p-4">
-            <span className="block font-semibold">Ya pediste el {nombreTipoPedido(seguimiento.tipo).toLowerCase()}: {seguimiento.codigo_publico}</span>
-            <span className="mt-0.5 block text-sm text-verde">Ver cómo va →</span>
-          </Link>
-        ) : (
-          <PedirRecambio
-            codigo={p.codigo_publico}
-            volquetes={volquetes}
-            // Precio del recambio a la vista solo para particulares en San Francisco (igual que al pedir).
-            precio={p.tipo_cliente === "particular" && p.es_en_san_francisco ? (await preciosPublicos()).volquete : null}
-          />
-        ))}
 
       {wapp && (
         <a
