@@ -10,10 +10,10 @@ import { deQuien } from "@/lib/cliente";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import type { PreciosPublicos } from "@/lib/tarifas";
-import { pesos, sumarDias } from "@/lib/panel";
+import { pesos } from "@/lib/panel";
 import { ahorroCombo, TITULO_COMBO } from "@/lib/combo";
-import { feriado } from "@/lib/feriados";
-import { Campo, fechaLarga, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
+import ElegirDia from "@/components/ElegirDia";
+import { Campo, fechaLarga, hoyAR, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
   pedidoVacio,
@@ -140,7 +140,6 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [recordados, setRecordados] = useState<Recordados | null>(null);
   const [ultimo, setUltimo] = useState<Pedido | null>(null);
   const [direcciones, setDirecciones] = useState<Direccion[]>([]);
-  const [otroDia, setOtroDia] = useState(false);
   // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
   const inicio = useRef(0);
   const trampa = useRef<HTMLInputElement>(null);
@@ -158,7 +157,6 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
       dirs.push({ calle: r.calle, esSanFrancisco: r.esSanFrancisco ?? true, localidad: r.localidad ?? "", indicaciones: r.indicaciones ?? "", latitud: null, longitud: null });
     setDirecciones(dirs);
     if (!r) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
     setRecordados(r);
     setP((prev) => ({
       ...prev,
@@ -269,7 +267,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           </h1>
           <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
             <strong>{nombreServicios(p.servicios)} de {deQuien(p.nombre, p.tipoCliente === "empresa" ? p.razonSocial : null)}</strong>{envio.corto && <span className="whitespace-nowrap text-suave"> · {envio.corto}</span>}
-            <span className="block text-sm text-suave">{p.calle.trim()}{!consulta && ` · ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}`}</span>
+            <span className="block text-sm text-suave">{p.calle.trim()}{!consulta && ` · ${fechaLarga(p.fecha)}`}</span>
           </p>
           {/* El pedido ya está guardado: que no parezca que falta mandar el WhatsApp para que valga. */}
           <p className="mt-5 text-balance text-lg font-bold">Ya está, no tenés que hacer nada más.</p>
@@ -328,7 +326,6 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               setRecordados(r);
               setUltimo(leerUltimo());
               setDirecciones(leerDirecciones());
-              setOtroDia(false);
               setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
               inicio.current = Date.now();
@@ -344,7 +341,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               wapp,
               consulta
                 ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo: ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
-                : `Hola EKONO, soy ${p.nombre.trim()}. Te escribo por mi pedido ${envio.corto}: ${nombreServicios(p.servicios)} en ${p.calle.trim()}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}.`,
+                : `Hola EKONO, soy ${p.nombre.trim()}. Te escribo por mi pedido ${envio.corto}: ${nombreServicios(p.servicios)} en ${p.calle.trim()}, entrega ${fechaLarga(p.fecha)}.`,
             )}
             target="_blank"
             rel="noreferrer"
@@ -372,8 +369,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               type="button"
               onClick={() => {
                 setP({ ...ultimo, fecha: "", loAntesPosible: false, lugarFinde: null });
-                setOtroDia(false);
-                irA("fecha");
+                  irA("fecha");
               }}
               className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-verde bg-sel px-5 py-4 text-left"
             >
@@ -568,43 +564,18 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
       {paso === "fecha" && (
         <Seccion titulo="¿Cuándo lo necesitás?" sub="Elegí cuándo querés recibirlo. EKONO te confirmará la disponibilidad." tituloRef={tituloRef}>
-          {(() => {
-            const dias = proximosDias(hoyAR());
-            const valor = p.loAntesPosible ? "ya" : otroDia ? "otro" : dias.some((d) => d.id === p.fecha) ? p.fecha : null;
-            return (
-              <Opciones
-                nombre="Cuándo lo necesitás"
-                compacto
-                valor={valor}
-                opciones={[{ id: "ya", titulo: "Lo antes posible" }, ...dias, { id: "otro", titulo: "Otro día…" }]}
-                error={otroDia ? undefined : errores.fecha}
-                onChange={(v) => {
-                  set("loAntesPosible", v === "ya");
-                  setOtroDia(v === "otro");
-                  if (v === "ya" || v === "otro") set("fecha", "");
-                  else {
-                    set("fecha", v);
-                    // Los sábados se entrega solo por la mañana.
-                    if (diaSemana(v) === 6) set("horario", "manana");
-                  }
-                }}
-              />
-            );
-          })()}
-          {!p.loAntesPosible && otroDia && (
-            <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
-              <InputFecha
-                value={p.fecha}
-                onChange={(v) => {
-                  set("fecha", v);
-                  // Los sábados se entrega solo por la mañana.
-                  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && diaSemana(v) === 6) set("horario", "manana");
-                }}
-                invalido={!!errores.fecha}
-              />
-            </Campo>
-          )}
-          {!p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && (
+          <ElegirDia
+            fecha={p.fecha}
+            etiqueta="Fecha de entrega"
+            error={errores.fecha}
+            wapp={wapp}
+            onChange={(v) => {
+              set("fecha", v);
+              // Los sábados se entrega solo por la mañana.
+              if (/^\d{4}-\d{2}-\d{2}$/.test(v) && diaSemana(v) === 6) set("horario", "manana");
+            }}
+          />
+          {/^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && (
             <Aviso>Los sábados entregamos <strong>solo por la mañana</strong>. Recibimos pedidos de lunes a viernes en el horario de atención.</Aviso>
           )}
           {avisoFinde(p) && (
@@ -623,7 +594,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               {HORARIOS.map((h) => (
                 // Sábado: solo por la mañana.
                 <option key={h.id} value={h.id}
-                  disabled={!p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && h.id !== "manana"}>
+                  disabled={/^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && h.id !== "manana"}>
                   {h.titulo}
                 </option>
               ))}
@@ -710,7 +681,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega y pago</h2>
           <dl className="divide-y divide-borde overflow-hidden rounded-xl border border-borde bg-white">
             <Fila t="Dirección" v={`${p.calle}, ${p.esSanFrancisco ? "San Francisco" : p.localidad}${p.indicaciones ? ` — ${p.indicaciones}` : ""}${p.latitud != null ? " · ubicación marcada en el mapa" : ""}`} irA={() => irA("direccion")} />
-            <Fila t="Entrega" v={`${p.loAntesPosible ? "Lo antes posible" : fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
+            <Fila t="Entrega" v={`${fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
             {avisoFinde(p) && p.lugarFinde && (
               <Fila t="Fin de semana" v={nombreLugarFinde(p.lugarFinde)} irA={() => irA("fecha")} />
             )}
@@ -1115,23 +1086,4 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
       </button>
     </div>
   );
-}
-
-const DIAS_CORTOS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-/** Los próximos 4 días de entrega (sin domingos ni feriados), como botones: "Mañana", "Mié 23"… */
-function proximosDias(hoy: string) {
-  const dias: { id: string; titulo: string; desc?: string }[] = [];
-  for (let n = 1; dias.length < 4 && n < 14; n++) {
-    const f = sumarDias(hoy, n);
-    const ds = diaSemana(f);
-    if (ds === 0 || feriado(f)) continue;
-    const nro = Number(f.slice(8));
-    dias.push({
-      id: f,
-      titulo: n === 1 ? `Mañana ${DIAS_CORTOS[ds].toLowerCase()} ${nro}` : `${DIAS_CORTOS[ds]} ${nro}`,
-      desc: ds === 6 ? "Solo a la mañana" : undefined,
-    });
-  }
-  return dias;
 }

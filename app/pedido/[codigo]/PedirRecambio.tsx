@@ -2,17 +2,19 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Campo, inputCls, InputFecha, Opciones } from "@/components/Formulario";
+import ElegirDia from "@/components/ElegirDia";
+import { Campo, inputCls, Opciones } from "@/components/Formulario";
 import { type SolicitudRecambio, TIPOS_SEGUIMIENTO, type TipoSeguimiento, validarRecambio } from "@/lib/recambio";
 import { pesos } from "@/lib/panel";
 import { pedirRecambio } from "../recambio";
 
 /** Botones "Recambio" / "Retiro" en la página de un pedido con volquetes entregados. */
-export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: string; volquetes: number; precio: number | null }) {
+export default function PedirRecambio({ codigo, volquetes, precio, wapp }: { codigo: string; volquetes: number; precio: number | null; wapp: string }) {
   const router = useRouter();
-  const [s, setS] = useState<SolicitudRecambio>({ tipo: "retiro", cantidad: volquetes, loAntesPosible: true, fecha: "", comentario: "" });
+  const [s, setS] = useState<SolicitudRecambio>({ tipo: "retiro", cantidad: volquetes, loAntesPosible: false, fecha: "", comentario: "" });
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState("");
+  const [errorDia, setErrorDia] = useState("");
   const [enviando, startTransition] = useTransition();
   const set = <K extends keyof SolicitudRecambio>(k: K, v: SolicitudRecambio[K]) => setS((x) => ({ ...x, [k]: v }));
 
@@ -23,6 +25,7 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
   };
 
   const enviar = () => {
+    if (!s.fecha) return setErrorDia("Elegí el día.");
     const e = validarRecambio(s, volquetes, "");
     if (e) return setError(e);
     setError("");
@@ -77,14 +80,7 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
 
       <div className="space-y-3">
         <p className="font-semibold">¿Cuándo?</p>
-        <Opciones<"ya" | "fecha"> nombre="Cuándo" compacto valor={s.loAntesPosible ? "ya" : "fecha"}
-          opciones={[{ id: "ya", titulo: "Lo antes posible" }, { id: "fecha", titulo: "Elegir una fecha" }]}
-          onChange={(v) => set("loAntesPosible", v === "ya")} />
-        {!s.loAntesPosible && (
-          <Campo id="fecha" etiqueta="Día">
-            <InputFecha value={s.fecha} onChange={(v) => set("fecha", v)} invalido={error === "Elegí el día."} />
-          </Campo>
-        )}
+        <ElegirDia fecha={s.fecha} etiqueta="Día" error={errorDia} wapp={wapp} onChange={(v) => { set("fecha", v); setErrorDia(""); }} />
       </div>
 
       <Campo id="comentario" etiqueta="Comentario (opcional)">
