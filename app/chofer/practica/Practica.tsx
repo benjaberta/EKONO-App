@@ -48,6 +48,7 @@ const EJEMPLOS: ParadaChofer[] = [
     id: "practica-3",
     codigo: "EK-EJEMPLO3",
     tipo: "retiro",
+    enObra: ["064"],
     direccion: "Córdoba 55",
     ubicacionVolquete: "calle",
     nombre: "Cliente de ejemplo",

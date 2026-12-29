@@ -3,15 +3,18 @@ import { revalidatePath } from "next/cache";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { esEstado, type Estado } from "@/lib/panel";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
+import { anotarLevantados, anotarVolquetes } from "@/lib/planilla";
+import type { NumerosVolquete } from "@/lib/volquetes";
 import { seguimientosDe, volquetesLevantados } from "@/lib/seguimiento";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 
 /**
  * Cambia el estado de un pedido con todas sus reglas (sirve para el panel y la app del chofer;
- * quien llama ya verificó la sesión). `extra` agrega columnas al mismo update.
+ * quien llama ya verificó la sesión). `extra` agrega columnas al mismo update. `volquetes`: los números
+ * que cargó el chofer, para la planilla.
  */
-export async function aplicarEstado(pedidoId: string, nuevo: Estado, motivo?: string, extra: Record<string, unknown> = {}): Promise<Resultado> {
+export async function aplicarEstado(pedidoId: string, nuevo: Estado, motivo?: string, extra: Record<string, unknown> = {}, volquetes?: { cuando: Date; chofer: string; numeros: Partial<NumerosVolquete> | null }): Promise<Resultado> {
   if (!esEstado(nuevo)) return { ok: false, error: "Estado inválido." };
   const db = supabaseAdmin();
 
@@ -45,6 +48,13 @@ export async function aplicarEstado(pedidoId: string, nuevo: Estado, motivo?: st
     estado_nuevo: nuevo,
     motivo: motivo?.trim().slice(0, 500) || null,
   });
+
+  // Planilla de la municipalidad: qué volquete se dejó o se llevó. Si se deshace la entrega, se saca.
+  const seHizo = (pedido.tipo === "retiro" ? nuevo === "retirado" : nuevo === "entregado") && pedido.estado !== "retirado";
+  if (seHizo) await anotarVolquetes(pedidoId, volquetes?.cuando ?? new Date(), volquetes?.numeros, volquetes?.chofer);
+  else if (nuevo === "retirado" && pedido.estado === "entregado") await anotarLevantados(pedidoId, new Date());
+  else if ((pedido.estado === "entregado" || pedido.estado === "retirado") && nuevo !== "entregado" && nuevo !== "retirado")
+    await db.from("movimientos_volquete").delete().eq("pedido_id", pedidoId);
 
   // Recambio entregado o retiro hecho: los volquetes del pedido original ya no están en la calle.
   const hecho = (pedido.tipo === "recambio" && nuevo === "entregado") || (pedido.tipo === "retiro" && nuevo === "retirado");

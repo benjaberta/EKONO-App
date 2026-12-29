@@ -11,6 +11,7 @@ import { urlBase } from "@/lib/url";
 import { numeroDe } from "@/lib/orden";
 import HojasViejas from "@/components/HojasViejas";
 import { hojasDe } from "@/lib/hojas";
+import { volquetesEnObra } from "@/lib/planilla";
 import Salir from "./Salir";
 import Avisos from "./avisos/Avisos";
 import { claveAvisos } from "@/lib/avisosChofer";
@@ -40,12 +41,15 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
   const { data } = camion && !anteriores
     ? await supabaseAdmin()
         .from("pedidos")
-        .select("id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero)")
+        .select("id, pedido_origen_id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero)")
         // También lo que él ya hizo hoy en otro camión (se rompió y pasó a este): es plata que tiene que rendir.
         .or(`camion_id.eq.${camion.id},hecho_por_chofer_id.eq.${ch.id}`)
         .eq("ruta_fecha", fecha)
         .order("ruta_orden")
     : { data: [] };
+
+  // Qué volquetes hay en cada dirección donde hay que retirar.
+  const enObra = await volquetesEnObra((data ?? []).map((f) => f.pedido_origen_id).filter((x): x is string => !!x));
 
   const paradas: ParadaChofer[] = (data ?? []).map((f) => ({
     id: f.id,
@@ -67,6 +71,7 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
     cobrado: f.cobrado_monto == null ? null : Number(f.cobrado_monto),
     problema: f.problema,
     orden: numeroDe(f.ordenes_entrega),
+    enObra: enObra.get(f.pedido_origen_id) ?? [],
   }));
 
   const pestaña = (activo: boolean, href: string, texto: string) => (

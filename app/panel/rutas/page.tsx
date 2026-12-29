@@ -158,7 +158,10 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/panel/rut
           <h1 className="font-display text-2xl font-extrabold uppercase">Hojas de ruta</h1>
           <p className="mt-1 text-sm text-suave">Asigná las entregas y los retiros a cada camión y ordená la recorrida.</p>
         </div>
-        <Link href="/panel/rutas/choferes" className="text-sm font-semibold text-verde">Choferes y camiones →</Link>
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-verde">
+          <Link href="/panel/planilla">Planilla municipal →</Link>
+          <Link href="/panel/rutas/choferes">Choferes y camiones →</Link>
+        </div>
       </div>
       {!(camiones ?? []).length ? (
         <p className="rounded-2xl border border-borde bg-white p-5">
