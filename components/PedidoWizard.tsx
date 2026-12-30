@@ -456,6 +456,21 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               <Cantidad etiqueta="¿Por cuántos meses?" valor={p.banosMeses} max={MAX_MESES} unidad={(n) => (n === 1 ? "mes" : "meses")}
                 onChange={(n) => set("banosMeses", n)} error={errores.banosMeses} />
               <Aviso>El alquiler es mensual.</Aviso>
+              {/* A propósito discreto: lo normal es alquilarlo por mes. Menos tiempo no se pide por la app. */}
+              <p className="text-sm text-suave">
+                ¿Lo necesitás por menos de un mes?{" "}
+                <a
+                  href={enlaceWhatsapp(
+                    wapp,
+                    `Hola EKONO, quiero consultar por ${p.banosCantidad === 1 ? "1 baño químico" : `${p.banosCantidad} baños químicos`} para ${p.esEvento ? "un evento" : "una obra"}, por menos de un mes.\n\nFecha: \nCuántos días: \nLugar: `,
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-verde underline"
+                >
+                  Consultanos por WhatsApp
+                </a>
+              </p>
             </Bloque>
           )}
           {tiene("tierra") && (
