@@ -6,7 +6,7 @@ import { urlBase } from "@/lib/url";
  * Aviso por email a EKONO cuando entra un pedido nuevo.
  * Usa la API de Resend (https://resend.com). Variables:
  *   RESEND_API_KEY   clave de Resend (obligatoria; sin ella no se manda nada)
- *   AVISO_EMAIL_PARA destinatario (por defecto, el mail de EKONO)
+ *   AVISO_EMAIL_PARA destinatario (por defecto, el Gmail de EKONO)
  *   AVISO_EMAIL_DE   remitente (por defecto, el de prueba de Resend)
  *   NEXT_PUBLIC_SITE_URL  dirección pública de la app, para el enlace al panel
  */
@@ -146,7 +146,7 @@ async function enviarMail(asunto: string, html: string, texto: string, ref: stri
       headers: { Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: process.env.AVISO_EMAIL_DE || "EKONO Pedidos <onboarding@resend.dev>",
-        to: (process.env.AVISO_EMAIL_PARA || EMPRESA.email).split(",").map((s) => s.trim()),
+        to: (process.env.AVISO_EMAIL_PARA || "volquete.ekono@gmail.com").split(",").map((s) => s.trim()),
         subject: asunto,
         html,
         text: texto,

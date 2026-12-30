@@ -3,7 +3,7 @@
 export const EMPRESA = {
   razonSocial: "A&D TIPPERS S.R.L.",
   rubro: "Servicios de volquetes",
-  email: "volquete.ekono@gmail.com",
+  email: "contacto@ekono.com.ar",
   direccion: "Bv. Yrigoyen 261, San Francisco (CBA), CP 2400",
   mapsUrl: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Bv. Yrigoyen 261, San Francisco, Córdoba"),
   instagram: "https://www.instagram.com/ekono.soluciones/",
