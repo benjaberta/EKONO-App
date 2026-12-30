@@ -2,17 +2,19 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Campo, inputCls, InputFecha, Opciones } from "@/components/Formulario";
+import ElegirDia from "@/components/ElegirDia";
+import { Campo, inputCls, irAlQueFalta, Opciones } from "@/components/Formulario";
 import { type SolicitudRecambio, TIPOS_SEGUIMIENTO, type TipoSeguimiento, validarRecambio } from "@/lib/recambio";
 import { pesos } from "@/lib/panel";
 import { pedirRecambio } from "../recambio";
 
 /** Botones "Recambio" / "Retiro" en la página de un pedido con volquetes entregados. */
-export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: string; volquetes: number; precio: number | null }) {
+export default function PedirRecambio({ codigo, volquetes, precio, wapp }: { codigo: string; volquetes: number; precio: number | null; wapp: string }) {
   const router = useRouter();
-  const [s, setS] = useState<SolicitudRecambio>({ tipo: "recambio", cantidad: volquetes, loAntesPosible: true, fecha: "", comentario: "" });
+  const [s, setS] = useState<SolicitudRecambio>({ tipo: "retiro", cantidad: volquetes, loAntesPosible: false, fecha: "", comentario: "" });
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState("");
+  const [errorDia, setErrorDia] = useState("");
   const [enviando, startTransition] = useTransition();
   const set = <K extends keyof SolicitudRecambio>(k: K, v: SolicitudRecambio[K]) => setS((x) => ({ ...x, [k]: v }));
 
@@ -23,6 +25,10 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
   };
 
   const enviar = () => {
+    if (!s.fecha) {
+      setErrorDia("Elegí el día.");
+      return irAlQueFalta();
+    }
     const e = validarRecambio(s, volquetes, "");
     if (e) return setError(e);
     setError("");
@@ -38,12 +44,18 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
 
   if (!abierto) {
     return (
-      <section className="space-y-3 rounded-xl border-2 border-verde bg-white p-4">
+      <section id="retiro" className="space-y-3 rounded-xl border-2 border-verde bg-white p-4">
         <h2 className={titulo}>¿Ya está lleno?</h2>
-        <p className="text-[0.95rem] text-texto/80">Pedí el recambio o el retiro desde acá. Usamos la misma dirección.</p>
+        <p className="text-[0.95rem] text-texto/80">Avisanos y lo pasamos a buscar.</p>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => empezar("recambio")} className={`${btn} bg-verde text-white`}>Recambio</button>
-          <button type="button" onClick={() => empezar("retiro")} className={`${btn} border-2 border-verde text-verde`}>Retiro</button>
+          <button type="button" onClick={() => empezar("retiro")} className={`${btn} bg-verde text-white`}>
+            Retiro
+            <span className="block font-sans text-sm font-semibold normal-case tracking-normal">Sin cargo</span>
+          </button>
+          <button type="button" onClick={() => empezar("recambio")} className={`${btn} border-2 border-verde text-verde`}>
+            Recambio
+            <span className="block font-sans text-sm font-semibold normal-case tracking-normal">Te dejamos uno vacío</span>
+          </button>
         </div>
       </section>
     );
@@ -51,7 +63,7 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
 
   return (
     <section className="space-y-5 rounded-xl border-2 border-verde bg-white p-4">
-      <h2 className={titulo}>Pedir recambio o retiro</h2>
+      <h2 className={titulo}>Pedir retiro o recambio</h2>
 
       <Opciones<TipoSeguimiento> nombre="Qué necesitás" valor={s.tipo} opciones={TIPOS_SEGUIMIENTO} onChange={(v) => set("tipo", v)} />
 
@@ -71,14 +83,7 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
 
       <div className="space-y-3">
         <p className="font-semibold">¿Cuándo?</p>
-        <Opciones<"ya" | "fecha"> nombre="Cuándo" compacto valor={s.loAntesPosible ? "ya" : "fecha"}
-          opciones={[{ id: "ya", titulo: "Lo antes posible" }, { id: "fecha", titulo: "Elegir una fecha" }]}
-          onChange={(v) => set("loAntesPosible", v === "ya")} />
-        {!s.loAntesPosible && (
-          <Campo id="fecha" etiqueta="Día">
-            <InputFecha value={s.fecha} onChange={(v) => set("fecha", v)} invalido={error === "Elegí el día."} />
-          </Campo>
-        )}
+        <ElegirDia fecha={s.fecha} etiqueta="Día" error={errorDia} wapp={wapp} onChange={(v) => { set("fecha", v); setErrorDia(""); }} />
       </div>
 
       <Campo id="comentario" etiqueta="Comentario (opcional)">
@@ -89,7 +94,7 @@ export default function PedirRecambio({ codigo, volquetes, precio }: { codigo: s
       <div className="flex items-center justify-between gap-3 rounded-xl bg-aviso px-4 py-3">
         <span className="font-bold">Precio</span>
         <span className="text-right font-display font-extrabold text-verde">
-          {s.tipo === "recambio" && precio != null ? pesos(precio * s.cantidad) : "Lo confirma EKONO"}
+          {s.tipo === "retiro" ? "Sin cargo" : precio != null ? pesos(precio * s.cantidad) : "Lo confirma EKONO"}
         </span>
       </div>
 

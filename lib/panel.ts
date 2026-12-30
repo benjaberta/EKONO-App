@@ -34,6 +34,21 @@ export const NOMBRE_ITEM: Record<string, string> = {
 /** Ítems que se presupuestan como un trabajo completo (precio total, no por unidad). */
 export const PRECIO_TOTAL = new Set(["movimiento_suelo"]);
 
+/** Color de recambios y retiros, el mismo en la lista de pedidos y en las hojas de ruta. */
+export const COLOR_ACCION: Record<string, string> = {
+  nuevo: "bg-emerald-100 text-emerald-900",
+  recambio: "bg-sky-100 text-sky-900",
+  retiro: "bg-amber-100 text-amber-900",
+};
+
+/** "Volquete + 2× Obrador". En un retiro, solo "Volquete": la etiqueta ya dice que es un retiro. */
+export const tituloItems = (items: { servicio: string; cantidad: number }[]) =>
+  items.map((i) => `${cantidadItem(i.cantidad)}${i.servicio === "retiro_volquete" ? "Volquete" : (NOMBRE_ITEM[i.servicio] ?? i.servicio)}`).join(" + ");
+
+/** Lo que sigue al servicio en su descripción: "Escombro", "3 meses", "10 m³". */
+export const detalleItems = (items: { descripcion: string | null }[]) =>
+  items.map((i) => i.descripcion?.split(" — ").slice(1).join(" — ")).filter(Boolean).join(" · ");
+
 /** "2× " delante del nombre cuando hay más de uno. */
 export const cantidadItem = (cantidad: number) => (cantidad > 1 ? `${cantidad}× ` : "");
 

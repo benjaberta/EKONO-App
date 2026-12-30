@@ -40,7 +40,7 @@ export type Viaje = {
 export async function viajesEntre(desde: string, hasta: string, camionId?: string): Promise<Viaje[]> {
   let q = supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, ruta_fecha, camion_id, hecho_por_chofer_id, direccion, nombre_recibe, razon_social, pedido_items(servicio, cantidad)")
+    .select("id, codigo_corto, tipo, ruta_fecha, camion_id, hecho_por_chofer_id, direccion, nombre_recibe, razon_social, pedido_items(servicio, cantidad)")
     .in("estado", ["entregado", "retirado"])
     .gte("ruta_fecha", desde)
     .lte("ruta_fecha", hasta)
@@ -50,7 +50,7 @@ export async function viajesEntre(desde: string, hasta: string, camionId?: strin
   const { data } = await q;
   return (data ?? []).map((p) => ({
     id: p.id,
-    codigo: p.codigo_publico,
+    codigo: p.codigo_corto,
     tipo: p.tipo,
     fecha: p.ruta_fecha as string,
     camionId: p.camion_id,

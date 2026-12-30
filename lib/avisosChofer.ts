@@ -56,20 +56,43 @@ async function choferesDelCamion(camionId: string, fecha: string) {
     .map((c) => c.id as string);
 }
 
+/** "hoy" o "mañana"; null si es otro día (no se avisa). */
+function cuando(fecha: string | null) {
+  const hoy = hoyArgentina();
+  const manana = new Date(Date.parse(`${hoy}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return fecha === hoy ? "hoy" : fecha === manana ? "mañana" : null;
+}
+const enlaceHoja = (dia: "hoy" | "mañana") => (dia === "hoy" ? "/chofer" : "/chofer?dia=manana");
+
+/** La oficina pasó a este camión las paradas de otro: un solo aviso para todas. */
+export async function avisarHojaPasada(camionId: string, fecha: string, cantidad: number) {
+  const dia = cuando(fecha);
+  if (!claveAvisos() || !dia || !cantidad) return;
+  try {
+    await avisarChoferes(await choferesDelCamion(camionId, fecha), {
+      titulo: `${cantidad === 1 ? "1 parada nueva" : `${cantidad} paradas nuevas`} para ${dia}`,
+      texto: "Te pasaron las paradas de otro camión.",
+      url: enlaceHoja(dia),
+      tag: `hoja-${fecha}`,
+    });
+  } catch (e) {
+    console.error("avisarHojaPasada:", e instanceof Error ? e.message : e);
+  }
+}
+
 /** La oficina sumó una parada a la hoja de hoy o de mañana. Nunca frena ni rompe lo que hizo la oficina. */
 export async function avisarParadaNueva(pedidoId: string) {
   if (!claveAvisos()) return;
   try {
     const { data: p } = await supabaseAdmin().from("pedidos").select("tipo, estado, direccion, camion_id, ruta_fecha").eq("id", pedidoId).maybeSingle();
     if (!p?.camion_id || p.estado !== "entrega_confirmada") return;
-    const hoy = hoyArgentina();
-    const manana = new Date(Date.parse(`${hoy}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-    if (p.ruta_fecha !== hoy && p.ruta_fecha !== manana) return;
+    const dia = cuando(p.ruta_fecha);
+    if (!dia) return;
     const accion = (ACCION[p.tipo] ?? "ENTREGA").toLowerCase();
     await avisarChoferes(await choferesDelCamion(p.camion_id, p.ruta_fecha), {
-      titulo: `Parada nueva para ${p.ruta_fecha === hoy ? "hoy" : "mañana"}`,
+      titulo: `Parada nueva para ${dia}`,
       texto: `${accion[0].toUpperCase()}${accion.slice(1)} · ${p.direccion}`,
-      url: p.ruta_fecha === hoy ? "/chofer" : "/chofer?dia=manana",
+      url: enlaceHoja(dia),
       tag: `hoja-${p.ruta_fecha}`, // varias seguidas: queda una sola en pantalla, la última
     });
   } catch (e) {

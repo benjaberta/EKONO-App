@@ -29,7 +29,6 @@ export type DatosAviso = {
   pago: string;
   suelo?: boolean; // solo movimiento de suelo: es una consulta para llamar, con su propio formato
   tipo?: string; // "Recambio" o "Retiro"; si falta, es un pedido nuevo
-  origen?: string; // código del pedido original del recambio o retiro
   finde?: string; // volquete que pasaría el fin de semana: dónde eligió dejarlo el cliente
   fueraDeSF?: string; // localidad, si el pedido es fuera de San Francisco (hay que analizar el traslado)
 };
@@ -62,8 +61,8 @@ export function armarEmail(d: DatosAviso) {
     <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">${esc(titulo)}</span>
   </td></tr>
   <tr><td style="padding:24px 28px 8px">
-    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
-    <div style="color:#5d6f63;font-size:14px;margin-top:4px">${d.suelo ? "Para llamar y coordinar" : "Pendiente de aprobación"}${d.origen ? ` · del pedido ${esc(d.origen)}` : ""}</div>
+    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.suelo ? d.cliente : `${d.servicio} · ${d.cliente}`)}</div>
+    <div style="color:#5d6f63;font-size:14px;margin-top:4px">${d.suelo ? "Para llamar y coordinar" : "Pendiente de aprobación"} · ${esc(d.codigo)}</div>
   </td></tr>
   ${d.finde ? `<tr><td style="padding:12px 28px 0">
     <div style="background:#fff4d6;border-left:4px solid #d97706;padding:12px 16px;color:#78350f;font-size:15px">
@@ -113,7 +112,7 @@ export function armarEmail(d: DatosAviso) {
 </table></td></tr></table></body></html>`;
 
   const texto = [
-    `${titulo} ${d.codigo} (${d.suelo ? "para llamar y coordinar" : "pendiente de aprobación"})${d.origen ? ` · del pedido ${d.origen}` : ""}`,
+    `${titulo} · ${d.cliente} (${d.suelo ? "para llamar y coordinar" : "pendiente de aprobación"}) · ${d.codigo}`,
     ...(d.finde ? [`⚠️ FIN DE SEMANA (ordenanza): el cliente puede tenerlo el finde. Dónde dejarlo: ${d.finde}. Coordinar con el cliente.`] : []),
     ...(d.fueraDeSF ? [`⚠️ FUERA DE SAN FRANCISCO (${d.fueraDeSF}): analizar el traslado y avisar al cliente antes de aprobar.`] : []),
     `Cliente: ${d.cliente}${d.cuit ? ` · CUIT ${d.cuit}` : ""}`,
@@ -130,7 +129,7 @@ export function armarEmail(d: DatosAviso) {
 
   const asunto = d.suelo
     ? `${d.fueraDeSF ? `⚠️ Fuera de SF (${d.fueraDeSF}) · ` : ""}${titulo} · ${d.cliente} · ${d.codigo}`
-    : `${d.finde ? "⚠️ Fin de semana · " : ""}${d.fueraDeSF ? `⚠️ Fuera de SF (${d.fueraDeSF}) · ` : ""}${d.tipo ?? "Nuevo pedido"} ${d.codigo} · ${d.servicio} · ${d.fecha}`;
+    : `${d.finde ? "⚠️ Fin de semana · " : ""}${d.fueraDeSF ? `⚠️ Fuera de SF (${d.fueraDeSF}) · ` : ""}${d.tipo ? "" : "Nuevo pedido · "}${d.servicio} · ${d.cliente} · ${d.fecha} · ${d.codigo}`;
   return { asunto, html, texto };
 }
 
@@ -182,7 +181,7 @@ export async function avisarComprobante(d: { id: string; codigo: string; cliente
     <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">Comprobante recibido</span>
   </td></tr>
   <tr><td style="padding:24px 28px 8px">
-    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
+    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.cliente)}</div>
     <div style="color:#5d6f63;font-size:15px;margin-top:6px">${esc(d.cliente)} subió el comprobante de transferencia por ${esc(d.total)}.</div>
     <div style="color:#5d6f63;font-size:15px;margin-top:6px">Revisá que el pago haya entrado y confirmá la entrega desde el panel.</div>
   </td></tr>
@@ -190,8 +189,8 @@ export async function avisarComprobante(d: { id: string; codigo: string; cliente
     <a href="${esc(panel)}" style="display:inline-block;background:#14934b;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:10px;letter-spacing:1px">VER COMPROBANTE</a>
   </td></tr>
 </table></td></tr></table></body></html>`;
-  const texto = `${d.cliente} subió el comprobante de transferencia del pedido ${d.codigo} (${d.total}).\nRevisá que el pago haya entrado y confirmá la entrega: ${panel}`;
-  return enviarMail(`Comprobante de pago · ${d.codigo} · ${d.total}`, html, texto, d.codigo);
+  const texto = `${d.cliente} subió el comprobante de transferencia (${d.total}) · ${d.codigo}.\nRevisá que el pago haya entrado y confirmá la entrega: ${panel}`;
+  return enviarMail(`Comprobante de pago · ${d.cliente} · ${d.total} · ${d.codigo}`, html, texto, d.codigo);
 }
 
 /** Respuesta del cliente a la fecha que le propuso EKONO. */
@@ -209,12 +208,12 @@ export async function avisarRespuestaPropuesta(d: { id: string; codigo: string; 
     <span style="float:right;font-size:13px;color:#1b3a29;font-weight:bold;padding-top:10px">${esc(titulo)}</span>
   </td></tr>
   <tr><td style="padding:24px 28px 8px">
-    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.codigo)}</div>
+    <div style="font-size:26px;font-weight:900;color:#1b3a29">${esc(d.cliente)}</div>
     <div style="color:#5d6f63;font-size:15px;margin-top:6px">${esc(detalle)}</div>
   </td></tr>
   <tr><td style="padding:20px 28px 28px" align="center">
     <a href="${esc(panel)}" style="display:inline-block;background:#14934b;color:#ffffff;text-decoration:none;font-weight:bold;padding:14px 28px;border-radius:10px;letter-spacing:1px">ABRIR EN EL PANEL</a>
   </td></tr>
 </table></td></tr></table></body></html>`;
-  return enviarMail(`${d.aceptada ? "✓" : "↺"} ${titulo} · ${d.codigo} · ${d.cliente}`, html, `${detalle}\n${panel}`, d.codigo);
+  return enviarMail(`${d.aceptada ? "✓" : "↺"} ${titulo} · ${d.cliente} · ${d.codigo}`, html, `${detalle}\n${panel}`, d.codigo);
 }

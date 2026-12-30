@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { DatosOrden } from "@/lib/orden";
+import type { NumerosVolquete } from "@/lib/volquetes";
 import { marcarHecha } from "./actions";
 import { enviarFotos } from "./fotos";
 
@@ -12,8 +13,10 @@ import { enviarFotos } from "./fotos";
 export type Envio = {
   id: string;
   codigo: string;
+  direccion?: string; // falta en lo que quedó guardado con una versión anterior
   cobrado: number | null;
   orden: DatosOrden | null;
+  volquetes?: NumerosVolquete; // falta en lo que quedó guardado con una versión anterior
   hechoEn: string; // momento real de la entrega, aunque se envíe después
   error?: string; // la oficina la rechazó: hay que mirarla
 };
@@ -87,7 +90,7 @@ export async function enviarPendientes() {
     for (;;) {
       const e = lista().find((x) => !x.error);
       if (!e) return;
-      const r = await marcarHecha(e.id, e.cobrado, e.orden, e.hechoEn);
+      const r = await marcarHecha(e.id, e.cobrado, e.orden, e.hechoEn, e.volquetes);
       if (r?.ok) descartarEnvio(e.id);
       else guardar(lista().map((x) => (x.id === e.id ? { ...x, error: r?.error ?? "No se pudo guardar." } : x)));
     }

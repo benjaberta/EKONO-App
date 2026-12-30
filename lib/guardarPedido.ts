@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { codigoPublico } from "@/lib/codigo";
+import { letrasPedido } from "@/lib/cliente";
 import { etapaInfo, type EtapaSuelo } from "@/lib/suelo";
 import { type Pedido, type Servicio, avisoFinde, soloSuelo, soloDigitos, nombreCarga, nombreTierra, serviciosOrdenados, M3_POR_VOLQUETE, nombreTrabajoSuelo } from "@/lib/pedido";
 
@@ -56,7 +57,7 @@ export type OpcionesGuardado = {
 };
 
 /**
- * Guarda el pedido y sus renglones. Devuelve id y código público.
+ * Guarda el pedido y sus renglones. Devuelve id, código público (el del enlace) y código corto (el que se muestra).
  * Lo usan el pedido de la app y la carga manual del panel. Lanza error si falla.
  */
 export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
@@ -80,12 +81,14 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
   const db = supabaseAdmin();
   let id: string | null = null;
   let codigo = "";
+  let corto = "";
   for (let intento = 0; intento < 3 && !id; intento++) {
     codigo = codigoPublico();
     const { data, error } = await db
       .from("pedidos")
       .insert({
         codigo_publico: codigo,
+        letras: letrasPedido("nuevo", items.map((i) => i.servicio)),
         tipo_cliente: empresa ? "industrial" : "particular",
         razon_social: empresa ? p.razonSocial.trim().slice(0, 200) : null,
         cuit: empresa ? soloDigitos(p.cuit) : null,
@@ -114,10 +117,12 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
         // Volquete en la calle entregado un sábado: dónde dejarlo el finde (ordenanza municipal), si lo eligió.
         lugar_finde: avisoFinde(p) ? p.lugarFinde : null,
       })
-      .select("id")
+      .select("id, codigo_corto")
       .single();
-    if (!error) id = data.id as string;
-    else if (error.code !== "23505") throw new Error(error.message); // 23505 = código repetido, reintenta
+    if (!error) {
+      id = data.id as string;
+      corto = data.codigo_corto as string;
+    } else if (error.code !== "23505") throw new Error(error.message); // 23505 = código repetido, reintenta
   }
   if (!id) throw new Error("No se pudo generar un código único");
 
@@ -129,5 +134,5 @@ export async function insertarPedido(p: Pedido, o: OpcionesGuardado = {}) {
     await db.from("pedidos").delete().eq("id", id);
     throw new Error(errItems.message);
   }
-  return { id, codigo, fecha };
+  return { id, codigo, corto, fecha };
 }

@@ -38,7 +38,7 @@ export default function PorEnviar({ enHoja }: { enHoja: string[] }) {
       )}
       {rechazadas.map((e) => (
         <div key={e.id} role="alert" className="rounded-2xl border-2 border-red-300 bg-red-50 p-4 text-sm text-red-800">
-          <p className="font-bold">La entrega {e.codigo} no se pudo guardar</p>
+          <p className="font-bold">La entrega de {e.direccion ?? e.codigo} no se pudo guardar</p>
           <p>{e.error} Avisale a la oficina.</p>
           <div className="mt-2 flex gap-4 font-bold">
             <button type="button" onClick={() => reintentarEnvio(e.id)}>Reintentar</button>

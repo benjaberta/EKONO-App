@@ -8,7 +8,13 @@ import Paradas, { type ParadaChofer } from "./Paradas";
 import PorEnviar from "./PorEnviar";
 import RefrescarSolo from "./RefrescarSolo";
 import { urlBase } from "@/lib/url";
+import { numeroDe } from "@/lib/orden";
+import HojasViejas from "@/components/HojasViejas";
+import { hojasDe } from "@/lib/hojas";
+import { volquetesEnObra } from "@/lib/planilla";
 import Salir from "./Salir";
+import Avisos from "./avisos/Avisos";
+import { claveAvisos } from "@/lib/avisosChofer";
 
 export default function ChoferPage({ searchParams }: PageProps<"/chofer">) {
   return (
@@ -17,12 +23,6 @@ export default function ChoferPage({ searchParams }: PageProps<"/chofer">) {
     </Suspense>
   );
 }
-
-/** La relación con la orden llega como objeto o lista según cómo la infiera Supabase. */
-const numeroDe = (o: unknown): number | null => {
-  const x = Array.isArray(o) ? o[0] : o;
-  return x && typeof x === "object" && "numero" in x ? Number((x as { numero: number }).numero) : null;
-};
 
 const sumarDia = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -33,18 +33,23 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
   const ch = await exigirChofer();
   const sp = await searchParams;
   const hoy = hoyArgentina();
+  const anteriores = sp.dia === "anteriores";
   const manana = sp.dia === "manana";
   const fecha = manana ? sumarDia(hoy) : hoy;
   const camion = await camionDelDia(ch, fecha);
 
-  const { data } = camion
+  const { data } = camion && !anteriores
     ? await supabaseAdmin()
         .from("pedidos")
-        .select("id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero)")
-        .eq("camion_id", camion.id)
+        .select("id, pedido_origen_id, codigo_publico, tipo, estado, direccion, localidad, indicaciones, ubicacion_volquete, latitud, longitud, nombre_recibe, razon_social, whatsapp, forma_pago, total_estimado, horario, cobrado_monto, problema, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero)")
+        // También lo que él ya hizo hoy en otro camión (se rompió y pasó a este): es plata que tiene que rendir.
+        .or(`camion_id.eq.${camion.id},hecho_por_chofer_id.eq.${ch.id}`)
         .eq("ruta_fecha", fecha)
         .order("ruta_orden")
     : { data: [] };
+
+  // Qué volquetes hay en cada dirección donde hay que retirar.
+  const enObra = await volquetesEnObra((data ?? []).map((f) => f.pedido_origen_id).filter((x): x is string => !!x));
 
   const paradas: ParadaChofer[] = (data ?? []).map((f) => ({
     id: f.id,
@@ -66,10 +71,11 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
     cobrado: f.cobrado_monto == null ? null : Number(f.cobrado_monto),
     problema: f.problema,
     orden: numeroDe(f.ordenes_entrega),
+    enObra: enObra.get(f.pedido_origen_id) ?? [],
   }));
 
   const pestaña = (activo: boolean, href: string, texto: string) => (
-    <Link href={href} className={`flex-1 rounded-full border px-4 py-2 text-center text-sm font-semibold ${activo ? "border-verde bg-verde text-white" : "border-borde bg-white"}`}>
+    <Link href={href} className={`flex-1 rounded-full border px-2 py-2 text-center text-sm font-semibold ${activo ? "border-verde bg-verde text-white" : "border-borde bg-white"}`}>
       {texto}
     </Link>
   );
@@ -87,11 +93,15 @@ async function Contenido({ searchParams }: { searchParams: PageProps<"/chofer">[
         </div>
         <Salir />
       </div>
+      <Avisos clave={claveAvisos()} enHoja />
       <div className="flex gap-2">
-        {pestaña(!manana, "/chofer", "Hoy")}
+        {pestaña(anteriores, "/chofer?dia=anteriores", "Anteriores")}
+        {pestaña(!manana && !anteriores, "/chofer", "Hoy")}
         {pestaña(manana, "/chofer?dia=manana", "Mañana")}
       </div>
-      {!camion ? (
+      {anteriores ? (
+        <HojasViejas hojas={await hojasDe(ch, false)} hoy={hoy} />
+      ) : !camion ? (
         <p className="rounded-2xl border border-borde bg-white p-5 text-suave">
           {manana ? "Todavía no te asignaron camión para mañana." : "Hoy no tenés camión asignado. Consultá con la oficina."}
         </p>

@@ -3,14 +3,17 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { crearPedido, crearPedidoEmpresa } from "@/app/actions";
 import Link from "next/link";
+import GuardarEnlace from "@/components/GuardarEnlace";
 import Logo from "@/components/Logo";
+import VolqueteLleno, { guardarVolquete } from "@/components/VolqueteLleno";
+import { deQuien } from "@/lib/cliente";
 import { enlaceWhatsapp } from "@/lib/empresa";
 import { IconoAtras, IconoTelefono, IconoUbicacion, IconoWhatsapp } from "@/components/Iconos";
 import type { PreciosPublicos } from "@/lib/tarifas";
-import { pesos, sumarDias } from "@/lib/panel";
+import { pesos } from "@/lib/panel";
 import { ahorroCombo, TITULO_COMBO } from "@/lib/combo";
-import { feriado } from "@/lib/feriados";
-import { Campo, fechaLarga, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
+import ElegirDia from "@/components/ElegirDia";
+import { Falta, irAlQueFalta, Campo, fechaLarga, hoyAR, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
   type Direccion,
@@ -127,6 +130,23 @@ function guardarRecordados(p: Pedido) {
   }
 }
 
+/** Cómo se llama cada campo en la franja roja de arriba. */
+const NOMBRE_CAMPO: Record<string, string> = {
+  servicio: "qué necesitás", volquetesCantidad: "cantidad de volquetes", carga: "qué vas a cargar", cargaOtro: "qué vas a cargar",
+  tierraTipo: "tipo de tierra", tierraCantidad: "cantidad de tierra", banosCantidad: "cantidad de baños", banosMeses: "meses del baño",
+  sueloTrabajo: "qué trabajo necesitás", sueloM2: "superficie", obradorCantidad: "cantidad de obradores", obradorMeses: "meses del obrador",
+  localidad: "localidad", calle: "calle y número", ubicacion: "ubicación", ubicacionVolquete: "dónde dejamos el volquete",
+  fecha: "día de entrega", horario: "horario", nombre: "nombre", whatsapp: "WhatsApp",
+  razonSocial: "razón social", cuit: "CUIT", pago: "forma de pago",
+};
+
+/** "Falta: calle y número · WhatsApp". Si está todo cargado pero mal, "Revisá: …". */
+function textoFalta(errores: Record<string, string>, p: Pedido) {
+  const campos = Object.keys(errores);
+  if (!campos.length) return undefined;
+  const vacio = campos.some((c) => !String(p[c as keyof Pedido] ?? "").trim());
+  return `${vacio ? "Falta" : "Revisá"}: ${campos.map((c) => NOMBRE_CAMPO[c] ?? c).join(" · ")}`;
+}
 
 /** Pedido desde el portal: arranca con los datos de la empresa ya completos. */
 const pedidoDeEmpresa = (e: EmpresaPedido): Pedido => ({
@@ -138,13 +158,12 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
   const [p, setP] = useState<Pedido>(() => (empresa ? pedidoDeEmpresa(empresa) : pedidoVacio));
   const [paso, setPaso] = useState<PasoId>("servicio");
   const [errores, setErrores] = useState<Record<string, string>>({});
-  const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string } | null>(null);
+  const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string; corto?: string } | null>(null);
   const [enviando, startTransition] = useTransition();
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
   const [ultimo, setUltimo] = useState<Pedido | null>(null);
   const [direcciones, setDirecciones] = useState<Direccion[]>(empresa?.direcciones ?? []);
-  const [otroDia, setOtroDia] = useState(false);
   // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
   const inicio = useRef(0);
   const trampa = useRef<HTMLInputElement>(null);
@@ -233,12 +252,13 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
   const continuar = () => {
     const e = validarPaso(paso, p, hoyAR());
     setErrores(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) return irAlQueFalta();
     if (paso === "resumen" || paso === "contacto") {
       startTransition(async () => {
         const r = await (enPortal ? crearPedidoEmpresa : crearPedido)(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
         if (r.ok && !enPortal) guardarRecordados(p);
-        setEnvio(r.ok ? { ok: true, codigo: r.codigo } : { ok: false, msg: r.error });
+        if (r.ok && !enPortal && p.servicios.includes("volquete")) guardarVolquete(r.codigo, p.calle);
+        setEnvio(r.ok ? { ok: true, codigo: r.codigo, corto: r.corto } : { ok: false, msg: r.error });
       });
       return;
     }
@@ -277,7 +297,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
             {consulta ? "¡Recibimos tu consulta!" : "¡Recibimos tu pedido!"}
           </h1>
           <p className="mt-4 rounded-r-xl border-l-4 border-verde bg-aviso px-5 py-3 text-lg">
-            Código: <strong className="tracking-wider">{envio.codigo}</strong>
+            <strong>{nombreServicios(p.servicios)} de {deQuien(p.nombre, p.tipoCliente === "empresa" ? p.razonSocial : null)}</strong>{envio.corto && <span className="whitespace-nowrap text-suave"> · {envio.corto}</span>}
+            <span className="block text-sm text-suave">{p.calle.trim()}{!consulta && ` · ${fechaLarga(p.fecha)}`}</span>
           </p>
           {/* El pedido ya está guardado: que no parezca que falta mandar el WhatsApp para que valga. */}
           <p className="mt-5 text-balance text-lg font-bold">Ya está, no tenés que hacer nada más.</p>
@@ -297,12 +318,22 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
           >
             {consulta ? "Ver mi consulta" : "Seguir mi pedido"}
           </Link>
-          <p className="mt-2 text-sm text-suave">
-            {enPortal ? "También lo ves en tu cuenta, con el resto de los pedidos."
-              : p.pago === "transferencia"
-              ? "Guardá ese enlace: cuando EKONO apruebe el pedido, ahí subís el comprobante de la transferencia."
-              : "Guardá ese enlace para ver cómo va."}
-          </p>
+          {enPortal ? (
+            <p className="mt-2 text-sm text-suave">También lo ves en tu cuenta, con el resto de los pedidos.</p>
+          ) : (<>
+          {/* Para qué le va a servir el enlace, según lo que pidió. */}
+          <GuardarEnlace
+            codigo={envio.codigo!}
+            texto={
+              consulta
+                ? "Guardá el enlace para ver cómo va tu consulta."
+                : `Guardá el enlace: ahí ${[
+                    p.pago === "transferencia" && "subís el comprobante de la transferencia",
+                    tiene("volquete") && `${p.pago === "transferencia" ? "" : "ves cómo va y "}pedís el retiro cuando ${p.volquetesCantidad > 1 ? "los volquetes estén llenos" : "el volquete esté lleno"}, sin cargo`,
+                  ].filter(Boolean).join(" y ") || "ves cómo va tu pedido"}.`
+            }
+          />
+          </>)}
           {!consulta && (
           <>
           <button
@@ -332,7 +363,6 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
                 setUltimo(leerUltimo());
                 setDirecciones(leerDirecciones());
               }
-              setOtroDia(false);
               setP(empresa ? { ...pedidoDeEmpresa(empresa), nombre: p.nombre, whatsapp: p.whatsapp } : { ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
               inicio.current = Date.now();
@@ -348,8 +378,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
             href={enlaceWhatsapp(
               wapp,
               consulta
-                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo (${envio.codigo}): ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
-                : `Hola EKONO, te escribo por el pedido ${envio.codigo} (${nombreServicios(p.servicios)}, entrega ${p.loAntesPosible ? "lo antes posible" : fechaLarga(p.fecha)}).`,
+                ? `Hola EKONO, soy ${p.nombre.trim()}. Dejé una consulta de movimiento de suelo: ${nombreTrabajoSuelo(p.sueloTrabajo)}${p.sueloM2 ? `, ${p.sueloM2} m² aprox.` : ""}, en ${p.calle.trim()}, ${p.esSanFrancisco ? "San Francisco" : p.localidad.trim()}.`
+                : `Hola EKONO, soy ${p.nombre.trim()}. Te escribo por mi pedido ${envio.corto}: ${nombreServicios(p.servicios)} en ${p.calle.trim()}, entrega ${fechaLarga(p.fecha)}.`,
             )}
             target="_blank"
             rel="noreferrer"
@@ -364,7 +394,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
   }
 
   return (
-    <Marco telHref={telHref} wappHref={wappHref} progreso={idx + 1} total={pasos.length} pie={pie} onAtras={idx > 0 ? volver : undefined} onIrPaso={(i) => i < idx && irA(pasos[i])}>
+    <Marco falta={textoFalta(errores, p)} telHref={telHref} wappHref={wappHref} progreso={idx + 1} total={pasos.length} pie={pie} onAtras={idx > 0 ? volver : undefined} onIrPaso={(i) => i < idx && irA(pasos[i])}>
       {empresa && paso === "servicio" && (
         <Link href="/empresa" className="mb-4 flex items-center gap-2 rounded-xl bg-aviso px-4 py-3 text-sm">
           <span aria-hidden className="text-verde">←</span>
@@ -377,13 +407,13 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
 
       {paso === "servicio" && (
         <Seccion titulo="¿Qué necesitás?" tituloRef={tituloRef}>
+          {!enPortal && p.servicios.length === 0 && <VolqueteLleno />}
           {ultimo && p.servicios.length === 0 && (
             <button
               type="button"
               onClick={() => {
                 setP({ ...ultimo, fecha: "", loAntesPosible: false, lugarFinde: null });
-                setOtroDia(false);
-                irA("fecha");
+                  irA("fecha");
               }}
               className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-verde bg-sel px-5 py-4 text-left"
             >
@@ -453,6 +483,21 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
               <Cantidad etiqueta="¿Por cuántos meses?" valor={p.banosMeses} max={MAX_MESES} unidad={(n) => (n === 1 ? "mes" : "meses")}
                 onChange={(n) => set("banosMeses", n)} error={errores.banosMeses} />
               <Aviso>El alquiler es mensual.</Aviso>
+              {/* A propósito discreto: lo normal es alquilarlo por mes. Menos tiempo no se pide por la app. */}
+              <p className="text-sm text-suave">
+                ¿Lo necesitás por menos de un mes?{" "}
+                <a
+                  href={enlaceWhatsapp(
+                    wapp,
+                    `Hola EKONO, quiero consultar por ${p.banosCantidad === 1 ? "1 baño químico" : `${p.banosCantidad} baños químicos`} para ${p.esEvento ? "un evento" : "una obra"}, por menos de un mes.\n\nFecha: \nCuántos días: \nLugar: `,
+                  )}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-verde underline"
+                >
+                  Consultanos por WhatsApp
+                </a>
+              </p>
             </Bloque>
           )}
           {tiene("tierra") && (
@@ -578,43 +623,18 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
 
       {paso === "fecha" && (
         <Seccion titulo="¿Cuándo lo necesitás?" sub="Elegí cuándo querés recibirlo. EKONO te confirmará la disponibilidad." tituloRef={tituloRef}>
-          {(() => {
-            const dias = proximosDias(hoyAR());
-            const valor = p.loAntesPosible ? "ya" : otroDia ? "otro" : dias.some((d) => d.id === p.fecha) ? p.fecha : null;
-            return (
-              <Opciones
-                nombre="Cuándo lo necesitás"
-                compacto
-                valor={valor}
-                opciones={[{ id: "ya", titulo: "Lo antes posible" }, ...dias, { id: "otro", titulo: "Otro día…" }]}
-                error={otroDia ? undefined : errores.fecha}
-                onChange={(v) => {
-                  set("loAntesPosible", v === "ya");
-                  setOtroDia(v === "otro");
-                  if (v === "ya" || v === "otro") set("fecha", "");
-                  else {
-                    set("fecha", v);
-                    // Los sábados se entrega solo por la mañana.
-                    if (diaSemana(v) === 6) set("horario", "manana");
-                  }
-                }}
-              />
-            );
-          })()}
-          {!p.loAntesPosible && otroDia && (
-            <Campo id="fecha" etiqueta="Fecha de entrega" error={errores.fecha}>
-              <InputFecha
-                value={p.fecha}
-                onChange={(v) => {
-                  set("fecha", v);
-                  // Los sábados se entrega solo por la mañana.
-                  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && diaSemana(v) === 6) set("horario", "manana");
-                }}
-                invalido={!!errores.fecha}
-              />
-            </Campo>
-          )}
-          {!p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && (
+          <ElegirDia
+            fecha={p.fecha}
+            etiqueta="Fecha de entrega"
+            error={errores.fecha}
+            wapp={wapp}
+            onChange={(v) => {
+              set("fecha", v);
+              // Los sábados se entrega solo por la mañana.
+              if (/^\d{4}-\d{2}-\d{2}$/.test(v) && diaSemana(v) === 6) set("horario", "manana");
+            }}
+          />
+          {/^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && (
             <Aviso>Los sábados entregamos <strong>solo por la mañana</strong>. Recibimos pedidos de lunes a viernes en el horario de atención.</Aviso>
           )}
           {avisoFinde(p) && (
@@ -633,7 +653,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
               {HORARIOS.map((h) => (
                 // Sábado: solo por la mañana.
                 <option key={h.id} value={h.id}
-                  disabled={!p.loAntesPosible && /^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && h.id !== "manana"}>
+                  disabled={/^\d{4}-\d{2}-\d{2}$/.test(p.fecha) && diaSemana(p.fecha) === 6 && h.id !== "manana"}>
                   {h.titulo}
                 </option>
               ))}
@@ -721,7 +741,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
           <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">Entrega y pago</h2>
           <dl className="divide-y divide-borde overflow-hidden rounded-xl border border-borde bg-white">
             <Fila t="Dirección" v={`${p.calle}, ${p.esSanFrancisco ? "San Francisco" : p.localidad}${p.indicaciones ? ` — ${p.indicaciones}` : ""}${p.latitud != null ? " · ubicación marcada en el mapa" : ""}`} irA={() => irA("direccion")} />
-            <Fila t="Entrega" v={`${p.loAntesPosible ? "Lo antes posible" : fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
+            <Fila t="Entrega" v={`${fechaLarga(p.fecha)} · ${nombreHorario(p.horario).toLowerCase()}`} irA={() => irA("fecha")} />
             {avisoFinde(p) && p.lugarFinde && (
               <Fila t="Fin de semana" v={nombreLugarFinde(p.lugarFinde)} irA={() => irA("fecha")} />
             )}
@@ -801,9 +821,10 @@ export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props
 /* ---------- Piezas de UI ---------- */
 
 function Marco({
-  children, telHref, wappHref, progreso, total, pie, onAtras, onIrPaso,
+  children, falta, telHref, wappHref, progreso, total, pie, onAtras, onIrPaso,
 }: {
   children: React.ReactNode;
+  falta?: string;
   telHref: string;
   wappHref: string;
   progreso: number;
@@ -848,6 +869,12 @@ function Marco({
             ),
           )}
         </div>
+        {falta && (
+          // Pegada al encabezado: sigue a la vista mientras se completa lo que falta.
+          <button type="button" onClick={irAlQueFalta} className="-mx-5 -mb-4 mt-4 block w-[calc(100%+2.5rem)] bg-error px-5 py-2.5 text-left text-[0.95rem] font-semibold">
+            {falta}
+          </button>
+        )}
       </header>
       <main className="flex flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">{children}
         {pie && <div className="mt-10 md:hidden">{pie}</div>}
@@ -883,6 +910,7 @@ function Multiple<T extends string>({
 }) {
   return (
     <div>
+      <Falta>{error}</Falta>
       <div role="group" aria-label={nombre} className="space-y-3">
         {opciones.map((o) => {
           const activo = elegidos.includes(o.id);
@@ -894,7 +922,7 @@ function Multiple<T extends string>({
               aria-checked={activo}
               onClick={() => onAlternar(o.id)}
               className={`flex w-full items-start gap-4 rounded-2xl border px-5 py-4 text-left transition ${
-                activo ? "border-verde bg-sel ring-1 ring-verde" : "border-borde bg-white hover:border-verde/40"
+                activo ? "border-verde bg-sel ring-1 ring-verde" : `${error ? "border-error/50" : "border-borde"} bg-white hover:border-verde/40`
               }`}
             >
               <span
@@ -918,7 +946,6 @@ function Multiple<T extends string>({
           );
         })}
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
     </div>
   );
 }
@@ -941,6 +968,7 @@ function Cantidad({ etiqueta, valor, onChange, error, max = 50, unidad }: {
   return (
     <div>
       <p className="mb-2 font-semibold">{etiqueta}</p>
+      <Falta>{error}</Falta>
       <div className="flex items-center gap-4">
         <button type="button" className={btn} aria-label="Restar" disabled={valor <= 1} onClick={() => onChange(Math.max(1, valor - 1))}>−</button>
         <span className="min-w-10 text-center text-2xl font-bold" aria-live="polite">
@@ -949,7 +977,6 @@ function Cantidad({ etiqueta, valor, onChange, error, max = 50, unidad }: {
         </span>
         <button type="button" className={btn} aria-label="Sumar" disabled={valor >= max} onClick={() => onChange(Math.min(max, valor + 1))}>+</button>
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
     </div>
   );
 }
@@ -1126,23 +1153,4 @@ function InvitacionCombo({ precios, obrador, bano, onSumar }: { precios?: Precio
       </button>
     </div>
   );
-}
-
-const DIAS_CORTOS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-/** Los próximos 4 días de entrega (sin domingos ni feriados), como botones: "Mañana", "Mié 23"… */
-function proximosDias(hoy: string) {
-  const dias: { id: string; titulo: string; desc?: string }[] = [];
-  for (let n = 1; dias.length < 4 && n < 14; n++) {
-    const f = sumarDias(hoy, n);
-    const ds = diaSemana(f);
-    if (ds === 0 || feriado(f)) continue;
-    const nro = Number(f.slice(8));
-    dias.push({
-      id: f,
-      titulo: n === 1 ? `Mañana ${DIAS_CORTOS[ds].toLowerCase()} ${nro}` : `${DIAS_CORTOS[ds]} ${nro}`,
-      desc: ds === 6 ? "Solo a la mañana" : undefined,
-    });
-  }
-  return dias;
 }

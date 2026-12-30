@@ -3,9 +3,9 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { NOMBRE_ITEM, fechaCorta, pesos, waCliente } from "@/lib/panel";
+import { COLOR_ACCION, fechaCorta, tituloItems, pesos, waCliente } from "@/lib/panel";
 import { ACCION, cobraEfectivo, cobro, mapaParada, textoAgregado, textoHoja, type Parada } from "@/lib/rutas";
-import { asignarPedido, cancelarRetiro, guardarDotacion, moverParada, programarRetiro, quitarDeRuta } from "./actions";
+import { asignarPedido, cancelarRetiro, guardarDotacion, moverParada, pasarHoja, programarRetiro, quitarDeRuta } from "./actions";
 
 /** `conApp`: ya tiene acceso a la app del chofer, así que ve su hoja ahí. */
 type Chofer = { id: string; nombre: string; whatsapp: string; conApp: boolean };
@@ -15,11 +15,6 @@ export type Pendiente = Parada & { fecha: string; loAntesPosible: boolean; atras
 /** Volquetes entregados que siguen en una obra, sin retiro ni recambio en curso. */
 export type EnObra = { id: string; codigo: string; direccion: string; localidad: string | null; enLaCalle: boolean; nombre: string; volquetes: number; dias: number | null };
 
-const COLOR_ACCION: Record<string, string> = {
-  nuevo: "bg-emerald-100 text-emerald-900",
-  recambio: "bg-sky-100 text-sky-900",
-  retiro: "bg-amber-100 text-amber-900",
-};
 const hecha = (p: Parada) => p.estado === "entregado" || p.estado === "retirado";
 const wa = (numero: string, texto: string) => `https://wa.me/${waCliente(numero)}?text=${encodeURIComponent(texto)}`;
 
@@ -40,6 +35,10 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, r
       if (!r.ok) setError(r.error ?? "No se pudo guardar.");
       router.refresh();
     });
+  // Mirar una sola hoja: por chofer o por camión es lo mismo, porque los que van juntos comparten la hoja.
+  const [ver, setVer] = useState("");
+  const conAlgo = camiones.filter((c) => c.choferes.length || c.paradas.length);
+  const elegido = conAlgo.find((c) => c.id === ver);
   const irA = (f: string) => router.push(f === hoy ? "/panel/rutas" : `/panel/rutas?fecha=${f}`);
 
   const chip = (f: string, texto: string) => (
@@ -87,9 +86,18 @@ export default function HojaDeRuta({ fecha, hoy, camiones, pendientes, enObra, r
         </div>
 
         {/* Camiones */}
-        <section className="grid content-start gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto xl:grid-cols-2">
-          {camiones.map((c) => (
-            <Camion key={c.id} c={c} fecha={fecha} choferes={choferes} pendiente={pendiente} correr={correr} />
+        <section className={`grid content-start gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto ${elegido ? "" : "xl:grid-cols-2"}`}>
+          {conAlgo.length > 1 && (
+            <div role="group" aria-label="Qué hoja ver" className="flex flex-wrap gap-2 xl:col-span-full">
+              {[null, ...conAlgo].map((c) => (
+                <button key={c?.id ?? ""} type="button" aria-pressed={elegido === (c ?? undefined)} onClick={() => setVer(c?.id ?? "")} className={`rounded-full border px-3.5 py-2 text-sm font-semibold ${elegido === (c ?? undefined) ? "border-verde bg-verde text-white" : "border-borde bg-white"}`}>
+                  {c ? <>{c.choferes.length ? c.choferes.map((x) => x.nombre.split(" ")[0]).join(" y ") : "Sin chofer"} <span className="font-normal opacity-80">· {c.nombre}</span></> : "Todos"}
+                </button>
+              ))}
+            </div>
+          )}
+          {(elegido ? [elegido] : camiones).map((c) => (
+            <Camion key={c.id} c={c} otros={fecha >= hoy ? camiones.filter((x) => x.id !== c.id) : []} fecha={fecha} choferes={choferes} pendiente={pendiente} correr={correr} />
           ))}
         </section>
       </div>
@@ -186,13 +194,13 @@ function EnObraTarjeta({ o, camiones, fecha, resaltar, pendiente, correr }: Comu
   return (
     <article className={tarjeta(o.id === resaltar)}>
       <div className="flex flex-wrap items-center gap-2">
-        <Link href={`/panel/${o.id}`} className="text-sm font-bold text-verde">{o.codigo}</Link>
-        <span className="text-sm font-semibold">{o.volquetes === 1 ? "1 volquete" : `${o.volquetes} volquetes`}</span>
+        <Link href={`/panel/${o.id}`} className="font-bold hover:text-verde">{o.volquetes === 1 ? "1 volquete" : `${o.volquetes} volquetes`}</Link>
         {o.dias != null && (
           <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold ${o.dias >= 7 ? "bg-amber-100 text-amber-900" : "bg-[#f5f8f5] text-suave"}`}>
             {o.dias === 0 ? "desde hoy" : o.dias === 1 ? "hace 1 día" : `hace ${o.dias} días`}
           </span>
         )}
+        <span className="ml-auto text-[11px] text-suave">{o.codigo}</span>
       </div>
       <p className="mt-1 text-sm">
         {o.direccion}{o.localidad ? `, ${o.localidad}` : ""}
@@ -215,13 +223,12 @@ function EnObraTarjeta({ o, camiones, fecha, resaltar, pendiente, correr }: Comu
 }
 
 function Encabezado({ p }: { p: Parada }) {
-  const que = p.items.map((i) => `${i.cantidad > 1 ? `${i.cantidad}× ` : ""}${NOMBRE_ITEM[i.servicio] ?? i.servicio}`).join(" + ");
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-md px-2 py-0.5 text-[11px] font-extrabold tracking-wide ${COLOR_ACCION[p.tipo] ?? COLOR_ACCION.nuevo}`}>{ACCION[p.tipo] ?? "ENTREGA"}</span>
-        <Link href={`/panel/${p.id}`} className="text-sm font-bold text-verde">{p.codigo}</Link>
-        <span className="text-sm font-semibold">{que}</span>
+        <Link href={`/panel/${p.id}`} className="font-bold hover:text-verde">{tituloItems(p.items)}</Link>
+        <span className="ml-auto text-[11px] text-suave">{p.corto}</span>
       </div>
       <p className="mt-1 text-sm">
         <a href={mapaParada(p)} target="_blank" rel="noreferrer" className="underline decoration-borde underline-offset-2">{p.direccion}{p.localidad ? `, ${p.localidad}` : ""}</a>
@@ -240,10 +247,11 @@ function Encabezado({ p }: { p: Parada }) {
   );
 }
 
-function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha: string; choferes: Chofer[]; pendiente: boolean; correr: (f: () => Promise<{ ok: boolean; error?: string }>) => void }) {
+function Camion({ c, otros, fecha, choferes, pendiente, correr }: { c: CamionDia; otros: CamionDia[]; fecha: string; choferes: Chofer[]; pendiente: boolean; correr: (f: () => Promise<{ ok: boolean; error?: string }>) => void }) {
   const [editando, setEditando] = useState(false);
   const [elegidos, setElegidos] = useState<string[]>(c.choferes.map((x) => x.id));
   const hechas = c.paradas.filter(hecha).length;
+  const faltan = c.paradas.length - hechas;
   const texto = textoHoja(c.nombre, fecha, c.paradas);
   const rendir = c.paradas.reduce((n, p) => n + (hecha(p) ? (p.cobrado ?? 0) : 0), 0);
 
@@ -252,7 +260,9 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="font-display text-lg font-extrabold uppercase">{c.nombre}</h3>
-          <p className="text-sm text-suave">{c.choferes.length ? c.choferes.map((x) => x.nombre).join(" y ") : "Sin chofer"}</p>
+          <p className="text-sm text-suave">{c.choferes.length ? c.choferes.map((x, i) => (
+            <span key={x.id}>{i > 0 && " y "}<Link href={`/panel/rutas/choferes/${x.id}`} title={`Ver las hojas de ${x.nombre}`} className="underline decoration-borde underline-offset-2 hover:text-verde">{x.nombre}</Link></span>
+          )) : "Sin chofer"}</p>
         </div>
         <div className="text-right">
           <p className="text-sm font-bold">{c.paradas.length ? `${hechas} de ${c.paradas.length}` : "Sin paradas"}</p>
@@ -316,9 +326,42 @@ function Camion({ c, fecha, choferes, pendiente, correr }: { c: CamionDia; fecha
               Mandar hoja a {ch.nombre}
             </a>
           ))}
+          {faltan > 0 && otros.length > 0 && <PasarTodo key={fecha} c={c} otros={otros} fecha={fecha} faltan={faltan} pendiente={pendiente} correr={correr} />}
           {!c.choferes.length && <p className="text-sm text-suave">Elegí quién va en este camión para mandarle la hoja.</p>}
         </div>
       )}
     </article>
+  );
+}
+
+/** Para cuando se rompe un camión: lo que le falta pasa a otro, con o sin su gente. */
+function PasarTodo({ c, otros, fecha, faltan, pendiente, correr }: { c: CamionDia; otros: CamionDia[]; fecha: string; faltan: number; pendiente: boolean; correr: Comun["correr"] }) {
+  const [abierto, setAbierto] = useState(false);
+  const [juntos, setJuntos] = useState(true);
+  const quienes = c.choferes.map((x) => x.nombre.split(" ")[0]).join(" y ");
+  if (!abierto) return <button type="button" onClick={() => setAbierto(true)} className="text-sm font-semibold text-suave underline underline-offset-2">Pasar todo a otro camión</button>;
+  return (
+    <div className="rounded-xl bg-[#f5f8f5] p-3 text-sm">
+      <div className="flex items-start justify-between gap-3">
+        <p className="font-bold">Pasar {faltan === 1 ? "la parada que falta" : `las ${faltan} paradas que faltan`} a:</p>
+        <button type="button" onClick={() => setAbierto(false)} className="font-semibold text-suave">Cerrar</button>
+      </div>
+      {quienes && (
+        <label className="mt-2 flex items-center gap-2">
+          <input type="checkbox" checked={juntos} onChange={(e) => setJuntos(e.target.checked)} className="h-4 w-4 accent-[#14934b]" />
+          {quienes} también {c.choferes.length === 1 ? "se sube" : "se suben"} a ese camión
+        </label>
+      )}
+      <BotonesCamion
+        camiones={otros}
+        pendiente={pendiente}
+        onElegir={(id) => {
+          const d = otros.find((x) => x.id === id)!;
+          if (!confirm(`¿Pasar ${faltan === 1 ? "1 parada" : `${faltan} paradas`} de ${c.nombre} a ${d.nombre}?`)) return;
+          setAbierto(false);
+          correr(() => pasarHoja(c.id, id, fecha, juntos && c.choferes.length > 0));
+        }}
+      />
+    </div>
   );
 }

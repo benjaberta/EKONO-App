@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { guardarCamion, guardarChofer, nuevoAcceso } from "../actions";
 import { fechaCorta, waCliente } from "@/lib/panel";
@@ -104,6 +105,7 @@ function FilaChofer({ c, camiones, onGuardar, pendiente }: { c: Chofer; camiones
         {camiones.map((k) => <option key={k.id} value={k.id}>{k.nombre}</option>)}
       </select>
       <div className="flex items-center justify-end gap-4">
+        <Link href={`/panel/rutas/choferes/${c.id}`} className="mr-auto text-sm font-semibold text-verde">Ver sus hojas →</Link>
         <button type="button" disabled={pendiente} onClick={() => onGuardar({ ...x, activo: !c.activo })} className="text-sm font-semibold text-suave hover:text-texto">
           {c.activo ? "Dar de baja" : "Reactivar"}
         </button>

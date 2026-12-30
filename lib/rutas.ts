@@ -4,7 +4,8 @@ import { NOMBRE_ITEM, pesos } from "@/lib/panel";
 
 export type Parada = {
   id: string;
-  codigo: string;
+  codigo: string; // el del enlace
+  corto?: string; // el que se muestra: V101
   tipo: string; // nuevo | recambio | retiro
   estado: string;
   direccion: string;

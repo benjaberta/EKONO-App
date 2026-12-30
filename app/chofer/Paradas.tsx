@@ -9,9 +9,11 @@ import { agregarEnvio, descartarEnvio, type Envio, haySenal, reintentarEnvio, us
 import { fotoLista } from "./fotos";
 import { useEntregasNuevas } from "./nuevas";
 import FirmaOrden from "./FirmaOrden";
+import Numeros from "./Numeros";
+import { type NumerosVolquete, numeroCargado, volquetesParada } from "@/lib/volquetes";
 import { mensajeOrden, numeroOrden, rutaOrden, tituloOrden } from "@/lib/orden";
 
-export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null; orden: number | null };
+export type ParadaChofer = Parada & { cobrado: number | null; problema: string | null; orden: number | null; /** Números de los volquetes que hay en esa dirección. */ enObra?: string[] };
 
 /** Modo práctica: las mismas pantallas, pero lo que se marca queda solo en la pantalla. */
 export type Practica = { hacer: (id: string, cobrado: number | null) => void; problema: (id: string, motivo: string) => void };
@@ -85,6 +87,20 @@ function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: 
   const [monto, setMonto] = useState(p.total != null ? String(p.total) : "");
   const [motivo, setMotivo] = useState("");
   const [error, setError] = useState("");
+  // El número pintado de cada volquete que deja o se lleva. Si ya se sabe cuál está ahí, viene puesto.
+  const cuantos = volquetesParada(p.tipo, p.items);
+  const conocidos = p.enObra ?? [];
+  const [numeros, setNumeros] = useState<NumerosVolquete>(() => ({
+    deja: Array(cuantos.deja).fill(""),
+    lleva: conocidos.length === cuantos.lleva ? [...conocidos] : Array(cuantos.lleva).fill(""),
+  }));
+  const conNumeros = [...numeros.deja, ...numeros.lleva].every(numeroCargado);
+  const pedirNumeros = (
+    <>
+      <Numeros titulo={p.tipo === "recambio" ? "El que dejás" : "Número del volquete"} valores={numeros.deja} onCambio={(deja) => setNumeros((n) => ({ ...n, deja }))} />
+      <Numeros titulo={p.tipo === "recambio" ? "El que te llevás" : "Número del volquete que te llevás"} valores={numeros.lleva} conocidos={conocidos} onCambio={(lleva) => setNumeros((n) => ({ ...n, lleva }))} />
+    </>
+  );
   const listo = hecha(p);
   const efectivo = cobraEfectivo(p);
   const esRetiro = p.tipo === "retiro";
@@ -113,7 +129,7 @@ function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: 
       return practica.hacer(p.id, cobro);
     }
     if (conFoto) fotoLista(p.id);
-    agregarEnvio({ id: p.id, codigo: p.codigo, cobrado: cobro, orden, hechoEn: new Date().toISOString() });
+    agregarEnvio({ id: p.id, codigo: p.codigo, direccion: p.direccion, cobrado: cobro, orden, volquetes: numeros, hechoEn: new Date().toISOString() });
     setPaso("");
   };
   const avisar = () => {
@@ -245,11 +261,11 @@ function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: 
                   aria-label="Monto cobrado"
                 />
               </div>
-              <button type="button" disabled={pendiente || !monto} onClick={() => (esRetiro ? hacer(Number(monto), null) : (setCobrado(Number(monto)), setPaso("firma")))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
+              <button type="button" disabled={pendiente || !monto} onClick={() => (setCobrado(Number(monto)), setPaso(esRetiro ? "retiro" : "firma"))} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white disabled:opacity-50">
                 Cobré {monto ? pesos(Number(monto)) : ""} · {verbo}
               </button>
               <div className="flex justify-between text-sm font-semibold">
-                <button type="button" disabled={pendiente} onClick={() => (esRetiro ? hacer(null, null) : (setCobrado(null), setPaso("firma")))} className="text-suave">{verbo}, pero no cobré</button>
+                <button type="button" disabled={pendiente} onClick={() => (setCobrado(null), setPaso(esRetiro ? "retiro" : "firma"))} className="text-suave">{verbo}, pero no cobré</button>
                 <button type="button" onClick={() => setPaso("")} className="text-suave">Volver</button>
               </div>
             </div>
@@ -257,8 +273,9 @@ function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: 
 
           {paso === "retiro" && (
             <div className="mt-3 space-y-2 rounded-xl bg-[#f5f8f5] p-3">
-              <p className="font-bold">¿Ya cargaste {que === "Volquete" ? "el volquete" : que} en el camión?</p>
-              <button type="button" onClick={() => hacer(null, null)} className="w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white">
+              <p className="font-bold">¿Ya cargaste {cuantos.lleva === 1 && p.items.length === 1 ? "el volquete" : cuantos.lleva > 1 && p.items.length === 1 ? `los ${cuantos.lleva} volquetes` : que} en el camión?</p>
+              {pedirNumeros}
+              <button type="button" disabled={!conNumeros} onClick={() => hacer(efectivo ? cobrado : null, null)} className="disabled:opacity-50 w-full rounded-xl bg-verde px-4 py-3.5 font-display font-extrabold uppercase tracking-wide text-white">
                 Sí, retirado
               </button>
               <button type="button" onClick={() => setPaso("")} className="w-full py-2 text-sm font-semibold text-suave">Todavía no</button>
@@ -269,6 +286,8 @@ function Tarjeta({ p, n, proxima, soloVer, envio, nueva, base, practica }: { p: 
             <FirmaOrden
               p={p}
               verbo={verbo}
+              numeros={pedirNumeros}
+              conNumeros={conNumeros}
               pendiente={pendiente}
               whatsapp={waOrden}
               practica={!!practica}

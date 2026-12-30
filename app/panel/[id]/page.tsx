@@ -5,7 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { exigirSesion } from "@/lib/sesion";
-import { diasDesde, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { COLOR_ACCION, diasDesde, tituloItems, estadoInfo, pesos, fechaCorta, NOMBRE_ORIGEN, waCliente, NOMBRE_HORARIO, NOMBRE_PAGO } from "@/lib/panel";
+import { deQuien } from "@/lib/cliente";
 import { urlPedidoCliente } from "@/lib/url";
 import { nombreTipoPedido, volquetesDe } from "@/lib/recambio";
 import { estaAbierto, type Seguimiento, volquetesQueQuedan } from "@/lib/seguimiento";
@@ -34,7 +35,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
   const db = supabaseAdmin();
   const { data: p } = await db
     .from("pedidos")
-    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, tipo, estado, pedido_items(servicio, cantidad)), camion:camion_id(nombre), ordenes_entrega(numero, recibio, sin_firma)")
+    .select("*, pedido_items(*), cambios_estado_pedido(estado_anterior, estado_nuevo, motivo, creado_en), pedido_origen:pedido_origen_id(id, codigo_publico), seguimientos:pedidos!pedido_origen_id(id, codigo_publico, codigo_corto, tipo, estado, pedido_items(servicio, cantidad)), camion:camion_id(nombre), ordenes_entrega(numero, recibio, sin_firma)")
     .eq("id", id)
     .single();
   if (!p) notFound();
@@ -104,15 +105,16 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
       <Link href={suelo ? `/panel?vista=suelo&etapa=${suelo}` : `/panel?estado=${p.estado}`} className="text-sm font-semibold text-verde">← Volver a la lista</Link>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex flex-wrap items-center gap-2 font-display text-3xl font-black tracking-wide">
-          {p.codigo_publico}
-          {p.tipo !== "nuevo" && <span className="rounded bg-violet-100 px-2 py-0.5 font-sans text-sm font-bold uppercase tracking-normal text-violet-900">{nombreTipoPedido(p.tipo)}</span>}
+        <h1 className="flex flex-wrap items-center gap-2 font-display text-2xl font-black sm:text-3xl">
+          {p.tipo !== "nuevo" && <span className={`rounded px-2 py-0.5 font-sans text-sm font-bold uppercase ${COLOR_ACCION[p.tipo]}`}>{nombreTipoPedido(p.tipo)}</span>}
+          {tituloItems(items)} de {deQuien(p.nombre_recibe, p.razon_social)}
+          <span className="whitespace-nowrap text-base font-semibold text-suave">· {p.codigo_corto}</span>
         </h1>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${info.color}`}>{info.titulo}</span>
       </div>
       {origen && (
         <p className="mt-1 text-sm">
-          {nombreTipoPedido(p.tipo)} del pedido <Link href={`/panel/${origen.id}`} className="font-semibold text-verde">{origen.codigo_publico}</Link>
+          <Link href={`/panel/${origen.id}`} className="font-semibold text-verde">Ver el pedido original</Link>
         </p>
       )}
       {diasEnObra != null && (
@@ -124,8 +126,8 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
           {seguimientos.map((s, i) => (
             <span key={s.id}>
               {i > 0 && ", "}
-              <Link href={`/panel/${s.id}`} className="font-semibold text-verde">{s.codigo_publico}</Link>
-              <span className="text-suave"> ({nombreTipoPedido(s.tipo).toLowerCase()} · {estadoInfo(s.estado).titulo.toLowerCase()})</span>
+              <Link href={`/panel/${s.id}`} className="font-semibold text-verde">{nombreTipoPedido(s.tipo)} {s.codigo_corto}</Link>
+              <span className="text-suave"> ({estadoInfo(s.estado).titulo.toLowerCase()})</span>
             </span>
           ))}
         </p>
@@ -247,7 +249,7 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
         {suelo ? (
           <AccionesSuelo
             pedido={{
-              id: p.id, codigo: p.codigo_publico, etapa: suelo, nombre: p.nombre_recibe, whatsapp: p.whatsapp,
+              id: p.id, etapa: suelo, nombre: p.nombre_recibe, whatsapp: p.whatsapp,
               fecha: p.fecha_solicitada, sinFecha: !!p.lo_antes_posible, total: p.total_estimado == null ? null : Number(p.total_estimado),
               urlCliente: urlPedidoCliente(p.codigo_publico),
             }}
@@ -257,12 +259,11 @@ async function DetallePedido({ params }: { params: PageProps<"/panel/[id]">["par
         <AccionesPedido
           pedido={{
             id: p.id,
-            codigo: p.codigo_publico,
             estado: p.estado,
             tipo: p.tipo,
             volquetes: volquetesDe(items),
             enObra: p.estado === "entregado" ? volquetesQueQuedan(items, seguimientos) : 0,
-            enCurso: enCurso ? { id: enCurso.id, codigo: enCurso.codigo_publico, tipo: nombreTipoPedido(enCurso.tipo) } : null,
+            enCurso: enCurso ? { id: enCurso.id, tipo: nombreTipoPedido(enCurso.tipo) } : null,
             // En qué hoja está. Si quedó sin hacer un día anterior, hay que asignarlo de nuevo.
             ruta: p.ruta_fecha && p.ruta_fecha >= hoyArgentina() ? { fecha: p.ruta_fecha, camion: (p.camion as { nombre: string } | null)?.nombre ?? "" } : null,
             diaRuta: !p.lo_antes_posible && p.fecha_solicitada > hoyArgentina() ? p.fecha_solicitada : hoyArgentina(),

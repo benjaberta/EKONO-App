@@ -62,6 +62,13 @@ export async function exigirChofer() {
   return ch;
 }
 
+/** La regla, con las dotaciones de un solo día ya leídas. */
+export function camionSegun(ch: ChoferSesion, delDia: { chofer_id: string; camion_id: string }[]): string | null {
+  const propio = delDia.find((d) => d.chofer_id === ch.id);
+  if (propio) return propio.camion_id;
+  return ch.camionHabitualId && !delDia.some((d) => d.camion_id === ch.camionHabitualId) ? ch.camionHabitualId : null;
+}
+
 /**
  * En qué camión va el chofer ese día: el que se cargó en la hoja de ruta para esa fecha; si para
  * su camión de siempre no se cargó a nadie ese día, ese. (Misma regla que el panel.)
@@ -69,9 +76,7 @@ export async function exigirChofer() {
 export async function camionDelDia(ch: ChoferSesion, fecha: string) {
   const db = supabaseAdmin();
   const { data: dot } = await db.from("dotaciones").select("chofer_id, camion_id").eq("fecha", fecha);
-  const propio = (dot ?? []).find((d) => d.chofer_id === ch.id);
-  let camionId = propio?.camion_id ?? null;
-  if (!camionId && ch.camionHabitualId && !(dot ?? []).some((d) => d.camion_id === ch.camionHabitualId)) camionId = ch.camionHabitualId;
+  const camionId = camionSegun(ch, dot ?? []);
   if (!camionId) return null;
   const { data: camion } = await db.from("camiones").select("id, nombre").eq("id", camionId).eq("activo", true).maybeSingle();
   return camion;

@@ -40,7 +40,7 @@ async function Orden({ params }: { params: PageProps<"/pedido/[codigo]/orden">["
 
   const { data: p } = await supabaseAdmin()
     .from("pedidos")
-    .select("codigo_publico, tipo, razon_social, nombre_recibe, direccion, localidad, ubicacion_volquete, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero, recibio, firma_png, sin_firma, creado_en, choferes(nombre))")
+    .select("codigo_corto, tipo, razon_social, nombre_recibe, direccion, localidad, ubicacion_volquete, pedido_items(servicio, descripcion, cantidad), ordenes_entrega(numero, recibio, firma_png, sin_firma, creado_en, choferes(nombre))")
     .eq("codigo_publico", codigo)
     .maybeSingle();
   if (!p) notFound();
@@ -125,7 +125,7 @@ async function Orden({ params }: { params: PageProps<"/pedido/[codigo]/orden">["
         </section>
 
         <p className="text-center text-xs text-suave">
-          {EMPRESA.razonSocial} · {EMPRESA.direccion} · Pedido {p.codigo_publico}
+          {EMPRESA.razonSocial} · {EMPRESA.direccion} · Pedido {p.codigo_corto}
         </p>
         <Imprimir />
       </main>

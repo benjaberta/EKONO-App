@@ -1,13 +1,14 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseServer";
 import { codigoPublico } from "@/lib/codigo";
+import { letrasPedido } from "@/lib/cliente";
 import { SEGUIMIENTO_ABIERTO, type TipoSeguimiento, volquetesDe } from "@/lib/recambio";
 
 // Recambios y retiros: pedidos enlazados al original, con su misma dirección y cliente.
 // Los pide el cliente desde su enlace o los programa la oficina desde Hojas de ruta.
 
 type Item = { servicio: string; cantidad: number };
-export type Seguimiento = { id: string; codigo_publico: string; tipo: string; estado: string; pedido_items: Item[] };
+export type Seguimiento = { id: string; codigo_publico: string; codigo_corto?: string; tipo: string; estado: string; pedido_items: Item[] };
 
 export const estaAbierto = (s: { estado: string }) => SEGUIMIENTO_ABIERTO.includes(s.estado);
 
@@ -25,7 +26,7 @@ export const volquetesQueQuedan = (items: Item[], seguimientos: Seguimiento[]) =
 export async function seguimientosDe(origenId: string) {
   const { data, error } = await supabaseAdmin()
     .from("pedidos")
-    .select("id, codigo_publico, tipo, estado, pedido_items(servicio, cantidad)")
+    .select("id, codigo_publico, codigo_corto, tipo, estado, pedido_items(servicio, cantidad)")
     .eq("pedido_origen_id", origenId);
   if (error) throw new Error(error.message);
   return (data ?? []) as Seguimiento[];
@@ -63,6 +64,7 @@ export async function crearSeguimiento(
       .from("pedidos")
       .insert({
         codigo_publico: codigo,
+        letras: letrasPedido(s.tipo, []),
         tipo: s.tipo,
         pedido_origen_id: o.id,
         tipo_cliente: o.tipo_cliente,
@@ -87,7 +89,7 @@ export async function crearSeguimiento(
         ...(s.precio != null ? { total_estimado: s.precio * s.cantidad } : {}),
         ...extra,
       })
-      .select("id")
+      .select("id, codigo_corto")
       .single();
     if (error?.code === "23505") continue; // código repetido: se prueba con otro
     if (error) throw new Error(error.message);
@@ -105,7 +107,7 @@ export async function crearSeguimiento(
       await db.from("pedidos").delete().eq("id", data.id);
       throw new Error(errItem.message);
     }
-    return { id: data.id as string, codigo };
+    return { id: data.id as string, codigo, corto: data.codigo_corto as string };
   }
   throw new Error("No se pudo generar un código único");
 }
