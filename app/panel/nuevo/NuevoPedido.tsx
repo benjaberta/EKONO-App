@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Campo, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
+import { Falta, irAlQueFalta, Campo, hoyAR, InputFecha, inputCls, Opciones } from "@/components/Formulario";
 import {
   CARGAS, HORARIOS, M3_POR_VOLQUETE, PAGOS, type Pedido, pedidoVacio, type Servicio, SERVICIOS, serviciosOrdenados,
   TIERRAS, TRABAJOS_SUELO, UBICACIONES, validarPaso, soloSuelo } from "@/lib/pedido";
@@ -100,6 +100,7 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
     setErrores(e);
     if (Object.keys(e).length) {
       setError("Revisá los campos marcados.");
+      irAlQueFalta();
       return;
     }
     setError("");
@@ -212,6 +213,7 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
       <div className="space-y-6">
         <section className={seccion}>
           <h2 className={titulo}>Servicios</h2>
+          <Falta>{errores.servicio}</Falta>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Servicios">
             {SERVICIOS.map((s) => (
               <button key={s.id} type="button" role="checkbox" aria-checked={tiene(s.id)} onClick={() => alternar(s.id)}
@@ -220,7 +222,6 @@ export default function NuevoPedido({ precioVolquete, cliente }: { precioVolquet
               </button>
             ))}
           </div>
-          {errores.servicio && <p role="alert" className="text-sm text-error">{errores.servicio}</p>}
 
           {tiene("volquete") && (
             <div className="space-y-3 border-t border-borde pt-4">

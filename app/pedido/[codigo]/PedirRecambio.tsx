@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import ElegirDia from "@/components/ElegirDia";
-import { Campo, inputCls, Opciones } from "@/components/Formulario";
+import { Campo, inputCls, irAlQueFalta, Opciones } from "@/components/Formulario";
 import { type SolicitudRecambio, TIPOS_SEGUIMIENTO, type TipoSeguimiento, validarRecambio } from "@/lib/recambio";
 import { pesos } from "@/lib/panel";
 import { pedirRecambio } from "../recambio";
@@ -25,7 +25,10 @@ export default function PedirRecambio({ codigo, volquetes, precio, wapp }: { cod
   };
 
   const enviar = () => {
-    if (!s.fecha) return setErrorDia("Elegí el día.");
+    if (!s.fecha) {
+      setErrorDia("Elegí el día.");
+      return irAlQueFalta();
+    }
     const e = validarRecambio(s, volquetes, "");
     if (e) return setError(e);
     setError("");
