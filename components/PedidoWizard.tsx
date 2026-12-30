@@ -13,7 +13,7 @@ import type { PreciosPublicos } from "@/lib/tarifas";
 import { pesos } from "@/lib/panel";
 import { ahorroCombo, TITULO_COMBO } from "@/lib/combo";
 import ElegirDia from "@/components/ElegirDia";
-import { Campo, fechaLarga, hoyAR, inputCls, Opciones } from "@/components/Formulario";
+import { Falta, irAlQueFalta, Campo, fechaLarga, hoyAR, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
   pedidoVacio,
@@ -129,6 +129,23 @@ function guardarRecordados(p: Pedido) {
   }
 }
 
+/** Cómo se llama cada campo en la franja roja de arriba. */
+const NOMBRE_CAMPO: Record<string, string> = {
+  servicio: "qué necesitás", volquetesCantidad: "cantidad de volquetes", carga: "qué vas a cargar", cargaOtro: "qué vas a cargar",
+  tierraTipo: "tipo de tierra", tierraCantidad: "cantidad de tierra", banosCantidad: "cantidad de baños", banosMeses: "meses del baño",
+  sueloTrabajo: "qué trabajo necesitás", sueloM2: "superficie", obradorCantidad: "cantidad de obradores", obradorMeses: "meses del obrador",
+  localidad: "localidad", calle: "calle y número", ubicacion: "ubicación", ubicacionVolquete: "dónde dejamos el volquete",
+  fecha: "día de entrega", horario: "horario", nombre: "nombre", whatsapp: "WhatsApp",
+  razonSocial: "razón social", cuit: "CUIT", pago: "forma de pago",
+};
+
+/** "Falta: calle y número · WhatsApp". Si está todo cargado pero mal, "Revisá: …". */
+function textoFalta(errores: Record<string, string>, p: Pedido) {
+  const campos = Object.keys(errores);
+  if (!campos.length) return undefined;
+  const vacio = campos.some((c) => !String(p[c as keyof Pedido] ?? "").trim());
+  return `${vacio ? "Falta" : "Revisá"}: ${campos.map((c) => NOMBRE_CAMPO[c] ?? c).join(" · ")}`;
+}
 
 export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const [p, setP] = useState<Pedido>(pedidoVacio);
@@ -221,7 +238,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const continuar = () => {
     const e = validarPaso(paso, p, hoyAR());
     setErrores(e);
-    if (Object.keys(e).length) return;
+    if (Object.keys(e).length) return irAlQueFalta();
     if (paso === "resumen" || paso === "contacto") {
       startTransition(async () => {
         const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
@@ -356,7 +373,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   }
 
   return (
-    <Marco telHref={telHref} wappHref={wappHref} progreso={idx + 1} total={pasos.length} pie={pie} onAtras={idx > 0 ? volver : undefined} onIrPaso={(i) => i < idx && irA(pasos[i])}>
+    <Marco falta={textoFalta(errores, p)} telHref={telHref} wappHref={wappHref} progreso={idx + 1} total={pasos.length} pie={pie} onAtras={idx > 0 ? volver : undefined} onIrPaso={(i) => i < idx && irA(pasos[i])}>
       <p className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">
         Paso {idx + 1} de {pasos.length}
       </p>
@@ -761,9 +778,10 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 /* ---------- Piezas de UI ---------- */
 
 function Marco({
-  children, telHref, wappHref, progreso, total, pie, onAtras, onIrPaso,
+  children, falta, telHref, wappHref, progreso, total, pie, onAtras, onIrPaso,
 }: {
   children: React.ReactNode;
+  falta?: string;
   telHref: string;
   wappHref: string;
   progreso: number;
@@ -808,6 +826,12 @@ function Marco({
             ),
           )}
         </div>
+        {falta && (
+          // Pegada al encabezado: sigue a la vista mientras se completa lo que falta.
+          <button type="button" onClick={irAlQueFalta} className="-mx-5 -mb-4 mt-4 block w-[calc(100%+2.5rem)] bg-error px-5 py-2.5 text-left text-[0.95rem] font-semibold">
+            {falta}
+          </button>
+        )}
       </header>
       <main className="flex flex-1 flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">{children}
         {pie && <div className="mt-10 md:hidden">{pie}</div>}
@@ -843,6 +867,7 @@ function Multiple<T extends string>({
 }) {
   return (
     <div>
+      <Falta>{error}</Falta>
       <div role="group" aria-label={nombre} className="space-y-3">
         {opciones.map((o) => {
           const activo = elegidos.includes(o.id);
@@ -854,7 +879,7 @@ function Multiple<T extends string>({
               aria-checked={activo}
               onClick={() => onAlternar(o.id)}
               className={`flex w-full items-start gap-4 rounded-2xl border px-5 py-4 text-left transition ${
-                activo ? "border-verde bg-sel ring-1 ring-verde" : "border-borde bg-white hover:border-verde/40"
+                activo ? "border-verde bg-sel ring-1 ring-verde" : `${error ? "border-error/50" : "border-borde"} bg-white hover:border-verde/40`
               }`}
             >
               <span
@@ -878,7 +903,6 @@ function Multiple<T extends string>({
           );
         })}
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
     </div>
   );
 }
@@ -901,6 +925,7 @@ function Cantidad({ etiqueta, valor, onChange, error, max = 50, unidad }: {
   return (
     <div>
       <p className="mb-2 font-semibold">{etiqueta}</p>
+      <Falta>{error}</Falta>
       <div className="flex items-center gap-4">
         <button type="button" className={btn} aria-label="Restar" disabled={valor <= 1} onClick={() => onChange(Math.max(1, valor - 1))}>−</button>
         <span className="min-w-10 text-center text-2xl font-bold" aria-live="polite">
@@ -909,7 +934,6 @@ function Cantidad({ etiqueta, valor, onChange, error, max = 50, unidad }: {
         </span>
         <button type="button" className={btn} aria-label="Sumar" disabled={valor >= max} onClick={() => onChange(Math.min(max, valor + 1))}>+</button>
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-error">{error}</p>}
     </div>
   );
 }
