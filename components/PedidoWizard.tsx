@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { crearPedido } from "@/app/actions";
+import { crearPedido, crearPedidoEmpresa } from "@/app/actions";
 import Link from "next/link";
 import GuardarEnlace from "@/components/GuardarEnlace";
 import Logo from "@/components/Logo";
@@ -16,6 +16,8 @@ import ElegirDia from "@/components/ElegirDia";
 import { Falta, irAlQueFalta, Campo, fechaLarga, hoyAR, inputCls, Opciones } from "@/components/Formulario";
 import {
   type Pedido,
+  type Direccion,
+  type EmpresaPedido,
   pedidoVacio,
   SERVICIOS,
   CARGAS,
@@ -45,7 +47,7 @@ import {
   soloSuelo,
 } from "@/lib/pedido";
 
-type Props = { tel: string; wapp: string; precios?: PreciosPublicos; pie?: React.ReactNode };
+type Props = { tel: string; wapp: string; precios?: PreciosPublicos; pie?: React.ReactNode; empresa?: EmpresaPedido };
 type PasoId = "servicio" | "detalle" | "direccion" | "fecha" | "pago" | "resumen" | "contacto";
 
 
@@ -94,7 +96,6 @@ function leerUltimo(): Pedido | null {
 // Últimas obras usadas desde este celular (con su punto en el mapa), para elegirlas con un toque.
 const CLAVE_DIRECCIONES = "ekono:direcciones";
 const MAX_DIRECCIONES = 4;
-type Direccion = Pick<Pedido, "calle" | "esSanFrancisco" | "localidad" | "indicaciones" | "latitud" | "longitud">;
 const mismaDireccion = (a: Pick<Pedido, "calle" | "localidad">, b: Pick<Pedido, "calle" | "localidad">) =>
   a.calle.trim().toLowerCase() === b.calle.trim().toLowerCase() && a.localidad.trim().toLowerCase() === b.localidad.trim().toLowerCase();
 
@@ -147,8 +148,14 @@ function textoFalta(errores: Record<string, string>, p: Pedido) {
   return `${vacio ? "Falta" : "Revisá"}: ${campos.map((c) => NOMBRE_CAMPO[c] ?? c).join(" · ")}`;
 }
 
-export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
-  const [p, setP] = useState<Pedido>(pedidoVacio);
+/** Pedido desde el portal: arranca con los datos de la empresa ya completos. */
+const pedidoDeEmpresa = (e: EmpresaPedido): Pedido => ({
+  ...pedidoVacio, tipoCliente: "empresa", razonSocial: e.razonSocial, cuit: e.cuit, nombre: e.nombre, whatsapp: e.whatsapp,
+  pago: e.cuentaCorriente ? "cuenta_corriente" : "transferencia",
+});
+
+export default function PedidoWizard({ tel, wapp, precios, pie, empresa }: Props) {
+  const [p, setP] = useState<Pedido>(() => (empresa ? pedidoDeEmpresa(empresa) : pedidoVacio));
   const [paso, setPaso] = useState<PasoId>("servicio");
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [envio, setEnvio] = useState<{ ok: boolean; msg?: string; codigo?: string; corto?: string } | null>(null);
@@ -156,15 +163,19 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
   const tituloRef = useRef<HTMLHeadingElement>(null);
   const [recordados, setRecordados] = useState<Recordados | null>(null);
   const [ultimo, setUltimo] = useState<Pedido | null>(null);
-  const [direcciones, setDirecciones] = useState<Direccion[]>([]);
+  const [direcciones, setDirecciones] = useState<Direccion[]>(empresa?.direcciones ?? []);
   // Antispam: cuándo empezó a armar el pedido y el campo trampa (oculto: solo lo completan los programas).
   const inicio = useRef(0);
   const trampa = useRef<HTMLInputElement>(null);
+  const enPortal = !!empresa;
+  const sinPago = !!empresa?.cuentaCorriente; // cuenta corriente: no hay nada que elegir
 
   // Datos del último pedido hecho desde este celular: completan contacto y pago.
   // La dirección no se completa sola (cambia de obra en obra): se ofrece con un botón.
   useEffect(() => {
     inicio.current = Date.now();
+    // En el portal los datos vienen de la cuenta: no se mezclan con los guardados en el celular.
+    if (enPortal) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage solo existe en el navegador
     setUltimo(leerUltimo());
     const r = leerRecordados();
@@ -184,18 +195,21 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
       cuit: r.cuit ?? prev.cuit,
       pago: r.pago ?? prev.pago,
     }));
-  }, []);
+  }, [enPortal]);
 
   const pasos = useMemo<PasoId[]>(
-    () =>
+    () => {
+      const todos: PasoId[] =
       // Movimiento de suelo: los datos del trabajo y directo al contacto.
       soloSuelo(p.servicios)
         ? ["servicio", "detalle", "direccion", "contacto"]
       // Sin nada elegido todavía, mostramos 6 pasos (el caso más común).
       : p.servicios.length === 0 || necesitaDetalle(p.servicios)
         ? ["servicio", "detalle", "direccion", "fecha", "pago", "resumen"]
-        : ["servicio", "direccion", "fecha", "pago", "resumen"],
-    [p.servicios],
+        : ["servicio", "direccion", "fecha", "pago", "resumen"];
+      return sinPago ? todos.filter((x) => x !== "pago") : todos;
+    },
+    [p.servicios, sinPago],
   );
   const idx = pasos.indexOf(paso);
 
@@ -241,9 +255,9 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
     if (Object.keys(e).length) return irAlQueFalta();
     if (paso === "resumen" || paso === "contacto") {
       startTransition(async () => {
-        const r = await crearPedido(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
-        if (r.ok) guardarRecordados(p);
-        if (r.ok && p.servicios.includes("volquete")) guardarVolquete(r.codigo, p.calle);
+        const r = await (enPortal ? crearPedidoEmpresa : crearPedido)(p, { trampa: trampa.current?.value, ms: Date.now() - inicio.current });
+        if (r.ok && !enPortal) guardarRecordados(p);
+        if (r.ok && !enPortal && p.servicios.includes("volquete")) guardarVolquete(r.codigo, p.calle);
         setEnvio(r.ok ? { ok: true, codigo: r.codigo, corto: r.corto } : { ok: false, msg: r.error });
       });
       return;
@@ -304,6 +318,9 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           >
             {consulta ? "Ver mi consulta" : "Seguir mi pedido"}
           </Link>
+          {enPortal ? (
+            <p className="mt-2 text-sm text-suave">También lo ves en tu cuenta, con el resto de los pedidos.</p>
+          ) : (<>
           {/* Para qué le va a servir el enlace, según lo que pidió. */}
           <GuardarEnlace
             codigo={envio.codigo!}
@@ -316,6 +333,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
                   ].filter(Boolean).join(" y ") || "ves cómo va tu pedido"}.`
             }
           />
+          </>)}
           {!consulta && (
           <>
           <button
@@ -323,7 +341,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
             onClick={() => {
               // Mismo servicio, día y datos: solo cambia la obra.
               setP((prev) => ({ ...prev, calle: "", indicaciones: "", latitud: null, longitud: null, ubicacionVolquete: null, lugarFinde: null }));
-              setDirecciones(leerDirecciones());
+              if (!enPortal) setDirecciones(leerDirecciones());
               setEnvio(null);
               inicio.current = Date.now();
               setPaso("direccion");
@@ -339,11 +357,13 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           <button
             type="button"
             onClick={() => {
-              const r = leerRecordados();
-              setRecordados(r);
-              setUltimo(leerUltimo());
-              setDirecciones(leerDirecciones());
-              setP({ ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
+              const r = enPortal ? null : leerRecordados();
+              if (!enPortal) {
+                setRecordados(r);
+                setUltimo(leerUltimo());
+                setDirecciones(leerDirecciones());
+              }
+              setP(empresa ? { ...pedidoDeEmpresa(empresa), nombre: p.nombre, whatsapp: p.whatsapp } : { ...pedidoVacio, nombre: r?.nombre ?? "", whatsapp: r?.whatsapp ?? "", tipoCliente: r?.tipoCliente ?? "particular", razonSocial: r?.razonSocial ?? "", cuit: r?.cuit ?? "", pago: r?.pago ?? "efectivo" });
               setEnvio(null);
               inicio.current = Date.now();
               setPaso("servicio");
@@ -353,6 +373,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           >
             Hacer otro pedido
           </button>
+          {enPortal && <Link href="/empresa" className="mt-4 font-semibold text-verde">← Volver a mi cuenta</Link>}
           <a
             href={enlaceWhatsapp(
               wapp,
@@ -374,13 +395,19 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
 
   return (
     <Marco falta={textoFalta(errores, p)} telHref={telHref} wappHref={wappHref} progreso={idx + 1} total={pasos.length} pie={pie} onAtras={idx > 0 ? volver : undefined} onIrPaso={(i) => i < idx && irA(pasos[i])}>
+      {empresa && paso === "servicio" && (
+        <Link href="/empresa" className="mb-4 flex items-center gap-2 rounded-xl bg-aviso px-4 py-3 text-sm">
+          <span aria-hidden className="text-verde">←</span>
+          <span>Pedido de <strong>{empresa.razonSocial}</strong></span>
+        </Link>
+      )}
       <p className="font-display text-xs font-extrabold uppercase tracking-widest text-verde">
         Paso {idx + 1} de {pasos.length}
       </p>
 
       {paso === "servicio" && (
         <Seccion titulo="¿Qué necesitás?" tituloRef={tituloRef}>
-          {p.servicios.length === 0 && <VolqueteLleno />}
+          {!enPortal && p.servicios.length === 0 && <VolqueteLleno />}
           {ultimo && p.servicios.length === 0 && (
             <button
               type="button"
@@ -642,14 +669,15 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           </Campo>
           <Aviso>
             Lo usamos para asociar tu pedido y avisarte cuando EKONO lo revise.
+            {enPortal && empresa.nombre && " Completamos los datos con los de tu último pedido."}
             {recordados?.nombre && " Completamos tus datos con los del último pedido desde este celular."}
           </Aviso>
         </Seccion>
       )}
 
       {paso === "pago" && (
-        <Seccion titulo="¿Cómo pagás?" sub="Si sos cliente industrial, usamos la tarifa acordada con tu empresa." tituloRef={tituloRef}>
-          <Opciones
+        <Seccion titulo="¿Cómo pagás?" sub={enPortal ? "Usamos la tarifa acordada con tu empresa." : "Si sos cliente industrial, usamos la tarifa acordada con tu empresa."} tituloRef={tituloRef}>
+          {!enPortal && <Opciones
             nombre="tipoCliente"
             valor={p.tipoCliente}
             opciones={[
@@ -660,8 +688,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               set("tipoCliente", v);
               if (v === "particular") set("pago", "efectivo");
             }}
-          />
-          {p.tipoCliente === "empresa" && (
+          />}
+          {p.tipoCliente === "empresa" && !enPortal && (
             <div className="space-y-4">
               <Campo id="razonSocial" etiqueta="Razón social" error={errores.razonSocial}>
                 <input id="razonSocial" className={inputCls(errores.razonSocial)} autoComplete="organization"
@@ -675,8 +703,8 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
           )}
           {p.tipoCliente === "empresa" ? (
             <>
-              <h2 className="pt-2 text-sm font-semibold">Forma de pago</h2>
-              <Opciones nombre="pago" valor={p.pago} opciones={PAGOS} onChange={(v) => set("pago", v)} error={errores.pago} />
+              {!enPortal && <h2 className="pt-2 text-sm font-semibold">Forma de pago</h2>}
+              <Opciones nombre="pago" valor={p.pago} opciones={enPortal ? PAGOS.filter((x) => x.id !== "cuenta_corriente") : PAGOS} onChange={(v) => set("pago", v)} error={errores.pago} />
             </>
           ) : (
             <Aviso>
@@ -696,7 +724,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
                 {p.tipoCliente === "empresa" && <span className="font-normal text-suave"> · CUIT {p.cuit}</span>}
               </p>
             </div>
-            <button type="button" onClick={() => irA(p.tipoCliente === "empresa" ? "pago" : "fecha")} className="text-sm font-semibold text-verde">Cambiar</button>
+            {!enPortal && <button type="button" onClick={() => irA(p.tipoCliente === "empresa" ? "pago" : "fecha")} className="text-sm font-semibold text-verde">Cambiar</button>}
           </div>
           <h2 className="border-b border-borde pb-2 font-display text-xs font-extrabold uppercase tracking-widest text-verde">Detalle del pedido</h2>
           <div className="flex items-start justify-between gap-3 rounded-xl border border-borde bg-white px-4 py-3">
@@ -718,7 +746,7 @@ export default function PedidoWizard({ tel, wapp, precios, pie }: Props) {
               <Fila t="Fin de semana" v={nombreLugarFinde(p.lugarFinde)} irA={() => irA("fecha")} />
             )}
             <Fila t="Recibe" v={`${p.nombre} · ${p.whatsapp}`} irA={() => irA("fecha")} />
-            <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={() => irA("pago")} />
+            <Fila t="Forma de pago" v={`${nombrePago(p.pago)} · ${p.tipoCliente === "empresa" ? "tarifa de empresa" : "tarifa particular"}`} irA={sinPago ? undefined : () => irA("pago")} />
           </dl>
           <PrecioResumen p={p} precios={precios} />
           {/* Campo trampa: invisible para las personas y fuera del orden del teclado. */}
@@ -1009,14 +1037,14 @@ function Aviso({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl bg-aviso p-4 text-[0.95rem] text-texto/80">{children}</p>;
 }
 
-function Fila({ t, v, irA }: { t: string; v: string; irA: () => void }) {
+function Fila({ t, v, irA }: { t: string; v: string; irA?: () => void }) {
   return (
     <div className="flex items-start gap-3 px-4 py-3">
       <div className="flex-1">
         <dt className="text-xs font-semibold uppercase tracking-wide text-suave">{t}</dt>
         <dd className="mt-0.5">{v}</dd>
       </div>
-      <button type="button" onClick={irA} className="text-sm font-semibold text-verde">Cambiar</button>
+      {irA && <button type="button" onClick={irA} className="text-sm font-semibold text-verde">Cambiar</button>}
     </div>
   );
 }

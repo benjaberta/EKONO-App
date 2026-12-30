@@ -47,6 +47,19 @@ export type Pedido = {
   pago: Pago;
 };
 
+/** Una obra ya usada, para elegirla con un toque. */
+export type Direccion = Pick<Pedido, "calle" | "esSanFrancisco" | "localidad" | "indicaciones" | "latitud" | "longitud">;
+
+/** Datos con los que arranca el pedido de una empresa que entró a su portal. */
+export type EmpresaPedido = {
+  razonSocial: string;
+  cuit: string;
+  cuentaCorriente: boolean; // habilitada: no se pregunta la forma de pago
+  nombre: string; // quien recibió la última vez
+  whatsapp: string;
+  direcciones: Direccion[];
+};
+
 export const pedidoVacio: Pedido = {
   servicios: [],
   volquetesCantidad: 1,
