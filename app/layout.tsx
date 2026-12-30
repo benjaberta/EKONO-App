@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "EKONO", statusBarStyle: "default" },
   formatDetection: { telephone: false },
   // El ícono de la pestaña va acá y no en app/favicon.ico: ese se suma siempre y taparía los del panel y el chofer.
-  icons: { icon: "/icon-192.png", apple: "/apple-icon.png" },
+  icons: { icon: "/pestana.png", apple: "/apple-icon.png" },
 };
 
 export const viewport: Viewport = {
